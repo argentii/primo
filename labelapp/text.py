@@ -20,6 +20,7 @@ size) plus a draw method, so the layout code doesn't care which engine it's usin
 from __future__ import annotations
 
 import os
+import re
 import threading
 
 import freetype
@@ -183,12 +184,31 @@ def font_info(path: str) -> dict:
         family = face.family_name.decode(errors="replace")
         style = face.style_name.decode(errors="replace")
         mono = bool(face.is_fixed_width)
-    if style == "Book":
+        if not mono:  # some fonts (Type 1 especially) don't set the flag: compare advance widths
+            widths = set()
+            for ch in "iMW.l0":
+                if face.get_char_index(ch):
+                    face.load_char(ch, freetype.FT_LOAD_NO_SCALE)
+                    widths.add(face.glyph.advance.x)
+            mono = len(widths) == 1
+    if " " not in family:  # "LetterGothic" -> "Letter Gothic"
+        family = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", family)
+    slant = ""
+    for word in ("Italic", "Oblique"):  # "LetterGothic Italic" + "Bold" -> "Letter Gothic", "Bold Italic"
+        for name in (family, style):
+            if word in name.split():
+                slant = word
+        family = " ".join(w for w in family.split() if w != word)
+        style = " ".join(w for w in style.split() if w != word)
+    if style in ("Book", ""):
         style = "Regular"
     words = style.split()
     width = " ".join(w for w in words if w.lower().replace("-", "") not in _WEIGHTS)
     weight = next((w for w in words if w.lower().replace("-", "") in _WEIGHTS), "Regular")
     if width:  # "Condensed Bold" -> family "DejaVu Sans Condensed", style "Bold"
         family, style = f"{family} {width}", weight
-    rank = _WEIGHTS.index(weight.lower().replace("-", ""))
-    return {"family": family, "style": style.replace("Semibold", "SemiBold"), "weight": rank, "mono": mono}
+    rank = _WEIGHTS.index(weight.lower().replace("-", "")) + (0.5 if slant else 0)
+    style = style.replace("Semibold", "SemiBold")
+    if slant:
+        style = f"{style} {slant}" if style != "Regular" else slant
+    return {"family": family, "style": style, "weight": rank, "mono": mono}

@@ -18,6 +18,7 @@ test_schematic/
 fonts/*.pfb
 fonts/*.pfa
 fonts/*.afm
+fonts/*.pfm
 
 # macOS
 .DS_Store

@@ -19,7 +19,16 @@ It runs the same way on macOS, Windows and Linux: a small Python server plus a w
 
 You need **Python 3.11 or newer**. On macOS and Linux the command is `python3` (plain `python` usually doesn't exist until you activate the environment below). Check your version with `python3 --version`. On macOS, if it's older than 3.11, install a newer one with `brew install python@3.12` or from python.org.
 
-From the top `labelapp` folder (the one with `requirements.txt` in it, not the `labelapp/labelapp` package inside it):
+Get the code and go into its folder:
+
+```sh
+git clone https://github.com/argentii/primo.git
+cd primo
+```
+
+`git clone` downloads the repository into a new folder named `primo`. If you already have the code, just go to its top folder instead: the one with `requirements.txt` in it, not the `labelapp` package folder inside it.
+
+Then set up Python:
 
 ```sh
 python3 -m venv .venv
@@ -167,7 +176,7 @@ Monospaced fonts are wide, so for long cable wraps either lower the size or use 
 
 **Adding fonts:** drop `.ttf`, `.otf` or Type 1 (`.pfb`, with its `.afm` file beside it for spacing) files into `fonts/` and restart the app.
 
-**Matching the printer's own font:** the PT-E550W's monospaced built-in font is **Letter Gothic** (it shows as `LGO` on the printer's screen). The original is commercial. URW's version is free for non-commercial use under the Aladdin Free Public License: download `lettergothic.zip` from ctan.org/pkg/lettergothic and copy its `.pfb` and `.afm` files into `fonts/`. Because of that license, those files aren't included here and shouldn't be committed to a public copy of this app.
+**Matching the printer's own font:** the PT-E550W's monospaced built-in font is **Letter Gothic** (it shows as `LGO` on the printer's screen). The original is commercial. URW's version is free for non-commercial use under the Aladdin Free Public License: download `lettergothic.zip` from ctan.org/pkg/lettergothic and copy its `.pfb` and `.afm` files into `fonts/`. Because of that license, those files aren't included here and shouldn't be committed to a public copy of this app. URW's version is narrower and lighter than the printer's: its Bold strokes print about one dot wide at 6 pt, and every cable wrap fits at 5.75 pt at full width (7.75 pt at 75% width).
 
 ## Print quality
 
