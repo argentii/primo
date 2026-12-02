@@ -1,0 +1,9 @@
+ptouch>=1.1
+pyusb>=1.2
+pymupdf>=1.24
+Pillow>=10.1
+freetype-py>=2.4
+numpy>=1.24
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9

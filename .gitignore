@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Your own saved presets (presets.default.json is the shipped starting point)
+presets.json
+presets.backup-*.json
+
+# Schematics used for testing (may be someone else's work)
+test_schematic/
+
+# Print jobs saved with "Download print job"
+*.bin
+
+# Fonts that can't be redistributed (URW Letter Gothic, Aladdin Free Public License)
+fonts/*.pfb
+fonts/*.pfa
+fonts/*.afm
+
+# macOS
+.DS_Store

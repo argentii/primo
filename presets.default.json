@@ -1,0 +1,50 @@
+{
+  "version": 5,
+  "base": {
+    "label_type": "cable_wrap",
+    "rotate": "ccw",
+    "tape": "tze18",
+    "print_text": "label",
+    "font": "LiberationSansNarrow-Bold.ttf",
+    "size_mode": "fixed",
+    "font_size_pt": 6,
+    "overflow": "shrink",
+    "width_pct": 100,
+    "info_line": false,
+    "info_scale": 0.6,
+    "letter_spacing_pt": 0,
+    "line_spacing": 1.0,
+    "padding_mm": 2.0,
+    "min_length_mm": 0,
+    "align": "center",
+    "repeat": 3,
+    "repeat_gap_spaces": 5,
+    "border": false,
+    "invert": false,
+    "copies": 2,
+    "margin_mm": 2.0,
+    "cut": "half",
+    "high_res": true,
+    "tape_color": "#ffffff",
+    "ink_color": "#000000"
+  },
+  "presets": [
+    {
+      "id": "user",
+      "name": "User cables",
+      "match": [
+        "USER",
+        "CAM/MIC"
+      ],
+      "overrides": {
+        "label_type": "general",
+        "rotate": "none",
+        "font": "DejaVuSansCondensed-Bold.ttf",
+        "font_size_pt": 36,
+        "print_text": "matched",
+        "repeat": 2,
+        "repeat_gap_spaces": 5
+      }
+    }
+  ]
+}

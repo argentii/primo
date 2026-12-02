@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cable labeler · PT-E550W</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='9' width='28' height='14' rx='3' fill='%231f2523'/%3E%3Crect x='8' y='13' width='16' height='6' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <h1>Cable labeler <small>PT-E550W</small></h1>
+    </div>
+    <form id="upload-form" class="upload" action="/api/extract" method="POST" enctype="multipart/form-data">
+      <label for="pdf" class="dropzone" id="dropzone">
+        <strong>Open schematic PDF</strong>
+        <span id="file-name">or drop it here</span>
+      </label>
+      <input type="file" id="pdf" name="file" accept="application/pdf,.pdf" class="visually-hidden">
+    </form>
+  </header>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+
+  <nav class="modes" aria-label="Mode">
+    <button type="button" id="mode-cables" data-mode="cables" aria-pressed="true">Cables from schematic</button>
+    <button type="button" id="mode-quick" data-mode="quick" aria-pressed="false">Quick label</button>
+  </nav>
+
+  <main class="layout" id="cables-mode">
+    <section class="cables" aria-labelledby="cables-heading">
+      <div class="toolbar">
+        <h2 id="cables-heading">Cables <span id="cable-count" class="count"></span></h2>
+        <search>
+          <label for="filter" class="visually-hidden">Filter cables</label>
+          <input type="search" id="filter" name="filter" placeholder="Filter (e.g. SW1, HDMI)" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+        </search>
+        <div class="toolbar-buttons">
+          <button type="button" id="select-all">Select all</button>
+          <button type="button" id="select-none">None</button>
+          <button type="button" id="only-warnings" aria-pressed="false">Needs review</button>
+          <button type="button" id="add-row">Add cable</button>
+          <button type="button" id="export-csv">Export CSV</button>
+        </div>
+      </div>
+
+      <div id="preview-dock-slot" class="preview-dock-slot"></div>
+
+      <div id="empty" class="empty">
+        <p>Open a signal-flow PDF to pull its cable list, or <button type="button" id="start-blank" class="linklike">start with a blank list</button>.</p>
+        <p class="hint">Cable names like <code>SW1.HDMIOUT2-MONITOR.HDMI</code> are read from the drawing, along with cable type (from wire color) and any length notes like <code>(10ft UTP)</code>.</p>
+      </div>
+
+      <div class="table-wrap" id="table-wrap" hidden>
+        <table id="cable-table">
+          <thead>
+            <tr>
+              <th scope="col" class="c-inc"><span class="visually-hidden">Print</span></th>
+              <th scope="col">Label text</th>
+              <th scope="col" class="c-xs">Copies</th>
+              <th scope="col">From</th>
+              <th scope="col">To</th>
+              <th scope="col">Type</th>
+              <th scope="col">Preset</th>
+              <th scope="col" class="c-sm">Length</th>
+              <th scope="col" class="c-sm">Media</th>
+              <th scope="col" class="c-xs"><span class="visually-hidden">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody id="cable-rows"></tbody>
+        </table>
+      </div>
+      <datalist id="kinds"></datalist>
+    </section>
+
+    <aside class="panel" aria-label="Label settings, preview and printing">
+      <section class="preview" id="preview-card" aria-labelledby="preview-heading">
+        <div class="preview-head">
+          <h2 id="preview-heading">Preview</h2>
+          <div class="preview-buttons">
+            <button type="button" id="preview-dock" aria-pressed="false">Move to cable list</button>
+            <button type="button" id="preview-all" aria-pressed="false">Show all</button>
+          </div>
+        </div>
+        <p id="preview-caption" class="hint">Click a row to preview its label.</p>
+        <div id="preview-strip" class="preview-strip"></div>
+      </section>
+
+      <section class="presets" aria-labelledby="presets-heading">
+        <div class="preset-head">
+          <h2 id="presets-heading">Presets</h2>
+          <span id="preset-saved" class="saved" aria-live="polite"></span>
+        </div>
+        <div id="preset-tabs" class="preset-tabs" role="group" aria-label="Choose the preset to edit"></div>
+        <div id="preset-meta" class="preset-meta" hidden>
+          <div class="field">
+            <label for="preset-name">Preset name</label>
+            <input type="text" id="preset-name" name="preset_name" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="preset-match">Use for cables with an end starting with</label>
+            <input type="text" id="preset-match" name="preset_match" aria-describedby="preset-match-help" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+            <span id="preset-match-help" class="hint">Comma-separated, e.g. <code>USER, CAM/MIC</code>. Spaces and case are ignored. You can also pick a preset per cable in the table.</span>
+          </div>
+          <div class="overrides">
+            <span class="radio-title">Changes from Default</span>
+            <ul id="override-list" class="chips"></ul>
+          </div>
+          <button type="button" id="delete-preset" class="linklike danger">Delete this preset</button>
+        </div>
+        <p id="preset-default-help" class="hint">Default applies to every cable no other preset matches. Other presets only store what they change, so editing Default updates them too.</p>
+      </section>
+
+      <form id="settings" class="settings">
+        <fieldset>
+          <legend>Tape &amp; layout</legend>
+          <div class="field">
+            <label for="label_type">Label type</label>
+            <select id="label_type" name="label_type"></select>
+          </div>
+          <div class="field">
+            <label for="tape">Tape</label>
+            <select id="tape" name="tape"></select>
+          </div>
+          <p class="hint" id="type-hint"></p>
+          <div class="field">
+            <label for="rotate">Rotate text</label>
+            <select id="rotate" name="rotate"></select>
+          </div>
+          <div class="field">
+            <label for="print_text">Text to print</label>
+            <select id="print_text" name="print_text"></select>
+          </div>
+          <div class="check"><input type="checkbox" id="info_line" name="info_line"><label for="info_line">Add type &amp; length line</label></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Text</legend>
+          <div class="field">
+            <label for="font">Font</label>
+            <select id="font" name="font"></select>
+          </div>
+          <div class="field">
+            <label for="size_mode">Size</label>
+            <select id="size_mode" name="size_mode" aria-describedby="size-mode-help"></select>
+            <span id="size-mode-help" class="hint">"Same size for all" picks one size for every label using this preset: the largest at which none of them needs shrinking or wrapping.</span>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="font_size_pt">Fixed size (pt)</label>
+              <input type="number" id="font_size_pt" name="font_size_pt" min="0" max="72" step="0.5" inputmode="decimal">
+            </div>
+            <div class="field">
+              <label for="width_pct">Character width (%)</label>
+              <input type="number" id="width_pct" name="width_pct" min="25" max="300" step="5" inputmode="decimal" aria-describedby="width-help">
+            </div>
+            <div class="field">
+              <label for="letter_spacing_pt">Letter spacing (pt)</label>
+              <input type="number" id="letter_spacing_pt" name="letter_spacing_pt" min="0" max="10" step="0.25" inputmode="decimal">
+            </div>
+            <div class="field">
+              <label for="line_spacing">Line spacing (×)</label>
+              <input type="number" id="line_spacing" name="line_spacing" min="0.6" max="2" step="0.05" inputmode="decimal">
+            </div>
+            <div class="field">
+              <label for="info_scale">Info line size (×)</label>
+              <input type="number" id="info_scale" name="info_scale" min="0.3" max="1" step="0.05" inputmode="decimal">
+            </div>
+          </div>
+          <p id="width-help" class="hint">Character width narrows or widens letters without changing their height, like the printer's own Width setting (67% is its "×2/3"). Narrow letters let long labels fit at a bigger size.</p>
+          <div class="field">
+            <label for="overflow">If text would be cut off</label>
+            <select id="overflow" name="overflow" aria-describedby="overflow-help"></select>
+            <span id="overflow-help" class="hint">Wrapping breaks a too-long line with "-" and carries on below, the same way the dash rule does. It only applies to rotated labels; others are shrunk instead.</span>
+          </div>
+          <div class="check"><input type="checkbox" id="border" name="border"><label for="border">Border</label></div>
+          <div class="check"><input type="checkbox" id="invert" name="invert"><label for="invert">White on black</label></div>
+        </fieldset>
+
+        <details>
+          <summary>Spacing &amp; length</summary>
+          <fieldset>
+            <legend class="visually-hidden">Spacing and length</legend>
+            <div class="grid2">
+              <div class="field">
+                <label for="padding_mm">End padding (mm)</label>
+                <input type="number" id="padding_mm" name="padding_mm" min="0" max="50" step="0.5" inputmode="decimal">
+              </div>
+              <div class="field">
+                <label for="min_length_mm">Fixed length (mm, 0 = fit)</label>
+                <input type="number" id="min_length_mm" name="min_length_mm" min="0" max="300" step="1" inputmode="decimal">
+              </div>
+              <div class="field">
+                <label for="repeat">Times to print the text</label>
+                <input type="number" id="repeat" name="repeat" min="1" max="10" step="1" inputmode="numeric">
+              </div>
+              <div class="field">
+                <label for="repeat_gap_spaces">Spaces between</label>
+                <input type="number" id="repeat_gap_spaces" name="repeat_gap_spaces" min="0" max="40" step="1" inputmode="numeric">
+              </div>
+            </div>
+            <div class="radio-row" role="radiogroup" aria-label="Alignment">
+              <span class="radio-title">Align</span>
+              <input type="radio" id="align-center" name="align" value="center"><label for="align-center">Center</label>
+              <input type="radio" id="align-left" name="align" value="left"><label for="align-left">Left</label>
+              <input type="radio" id="align-right" name="align" value="right"><label for="align-right">Right</label>
+            </div>
+          </fieldset>
+        </details>
+
+        <details>
+          <summary>Printing</summary>
+          <fieldset>
+            <legend class="visually-hidden">Printing</legend>
+            <div class="grid2">
+              <div class="field">
+                <label for="copies">Copies of each label</label>
+                <input type="number" id="copies" name="copies" min="1" max="20" step="1" inputmode="numeric">
+              </div>
+              <div class="field">
+                <label for="margin_mm">Feed margin (mm, min 2)</label>
+                <input type="number" id="margin_mm" name="margin_mm" min="2" max="127" step="0.5" inputmode="decimal">
+              </div>
+            </div>
+            <div class="radio-row" role="radiogroup" aria-label="Cutting">
+              <span class="radio-title">Cut</span>
+              <input type="radio" id="cut-half" name="cut" value="half"><label for="cut-half">Half-cut between</label>
+              <input type="radio" id="cut-full" name="cut" value="full"><label for="cut-full">Cut each</label>
+            </div>
+            <div class="check"><input type="checkbox" id="high_res" name="high_res"><label for="high_res">High resolution (360 dpi along the tape): crisper small text, prints slower</label></div>
+            <p class="hint job-note">Margin, cut and resolution apply to the whole print job, so they're set on Default.</p>
+          </fieldset>
+        </details>
+
+        <details>
+          <summary>Preview colors</summary>
+          <fieldset>
+            <legend class="visually-hidden">Preview colors</legend>
+            <div class="grid2">
+              <div class="field"><label for="tape_color">Tape</label><input type="color" id="tape_color" name="tape_color"></div>
+              <div class="field"><label for="ink_color">Ink</label><input type="color" id="ink_color" name="ink_color"></div>
+            </div>
+            <p class="hint">Only changes the preview. The printer uses whatever cassette is loaded. Set on Default.</p>
+          </fieldset>
+        </details>
+
+        <button type="button" id="reset-settings" class="linklike">Reset Default to factory settings</button>
+      </form>
+
+      <form id="print-form" class="print" action="/api/print" method="POST">
+        <h2>Print</h2>
+        <div class="field">
+          <label for="print-scope">What to print</label>
+          <select id="print-scope" name="scope"></select>
+        </div>
+        <ul id="plan" class="plan"></ul>
+        <div class="field">
+          <label for="target">Printer address</label>
+          <div class="inline">
+            <input type="text" id="target" name="target" placeholder="192.168.1.50 or usb" aria-describedby="target-help" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+            <button type="button" id="check-target">Test</button>
+          </div>
+          <span id="target-help" class="hint">The printer's IP (Wi-Fi, port 9100), or <code>usb</code>.</span>
+          <p id="target-result" class="target-result" role="status" aria-live="polite"></p>
+        </div>
+        <button type="submit" id="print-btn" class="primary">Print labels</button>
+        <button type="button" id="download-bin" class="linklike">Download print job (.bin) instead</button>
+      </form>
+    </aside>
+  </main>
+
+  <main class="quick-layout" id="quick-mode" hidden>
+    <form id="quick-form" class="quick-edit" aria-labelledby="quick-heading">
+      <h2 id="quick-heading">Quick label</h2>
+      <div class="field">
+        <label for="q-text">Text</label>
+        <textarea id="q-text" name="text" rows="4" aria-describedby="q-text-help" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></textarea>
+        <span id="q-text-help" class="hint">Prints exactly what you type. Enter starts a new line, blank lines count, and dashes don't split lines here.</span>
+      </div>
+      <div class="field">
+        <label for="q-preset">Start from preset</label>
+        <select id="q-preset" name="preset" aria-describedby="q-preset-help"></select>
+        <span id="q-preset-help" class="hint">Loads that preset's font, size and spacing. Changes below only affect this label.</span>
+      </div>
+
+      <fieldset>
+        <legend>Layout</legend>
+        <div class="grid2">
+          <div class="field">
+            <label for="q-type">Label type</label>
+            <select id="q-type" name="label_type" aria-describedby="q-type-help"></select>
+          </div>
+          <div class="field">
+            <label for="q-rotate">Rotate text</label>
+            <select id="q-rotate" name="rotate"></select>
+          </div>
+        </div>
+        <span id="q-type-help" class="hint">Cable Wrap stacks your text the number of times set below; General repeats it along the label with spaces between.</span>
+      </fieldset>
+
+      <fieldset>
+        <legend>Text</legend>
+        <div class="field">
+          <label for="q-font">Font</label>
+          <select id="q-font" name="font"></select>
+        </div>
+        <div class="field">
+          <label for="q-size-mode">Size</label>
+          <select id="q-size-mode" name="size_mode"></select>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label for="q-size">Fixed size (pt)</label>
+            <input type="number" id="q-size" name="font_size_pt" min="0" max="72" step="0.5" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="q-width">Character width (%)</label>
+            <input type="number" id="q-width" name="width_pct" min="25" max="300" step="5" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="q-letter">Letter spacing (pt)</label>
+            <input type="number" id="q-letter" name="letter_spacing_pt" min="0" max="10" step="0.25" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="q-line">Line spacing (×)</label>
+            <input type="number" id="q-line" name="line_spacing" min="0.6" max="2" step="0.05" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="q-tape">Tape</label>
+            <select id="q-tape" name="tape"></select>
+          </div>
+        </div>
+        <div class="radio-row" role="radiogroup" aria-label="Alignment">
+          <span class="radio-title">Align</span>
+          <input type="radio" id="q-align-left" name="align" value="left"><label for="q-align-left">Left</label>
+          <input type="radio" id="q-align-center" name="align" value="center"><label for="q-align-center">Center</label>
+          <input type="radio" id="q-align-right" name="align" value="right"><label for="q-align-right">Right</label>
+        </div>
+        <div class="field">
+          <label for="q-overflow">If text would be cut off</label>
+          <select id="q-overflow" name="overflow"></select>
+        </div>
+        <div class="check"><input type="checkbox" id="q-border" name="border"><label for="q-border">Border</label></div>
+        <div class="check"><input type="checkbox" id="q-invert" name="invert"><label for="q-invert">White on black</label></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Length &amp; repeats</legend>
+        <div class="grid2">
+          <div class="field">
+            <label for="q-padding">End padding (mm)</label>
+            <input type="number" id="q-padding" name="padding_mm" min="0" max="50" step="0.5" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="q-length">Fixed length (mm, 0 = fit)</label>
+            <input type="number" id="q-length" name="min_length_mm" min="0" max="300" step="1" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="q-repeat">Times to print the text</label>
+            <input type="number" id="q-repeat" name="repeat" min="1" max="10" step="1" inputmode="numeric">
+          </div>
+          <div class="field">
+            <label for="q-gap">Spaces between</label>
+            <input type="number" id="q-gap" name="repeat_gap_spaces" min="0" max="40" step="1" inputmode="numeric">
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="quick-actions">
+        <button type="button" id="q-reset" class="linklike">Reset to the preset's settings</button>
+        <button type="button" id="q-save" class="linklike">Save these settings as a new preset</button>
+      </div>
+    </form>
+
+    <div class="quick-side">
+      <section class="preview" aria-labelledby="q-preview-heading">
+        <h2 id="q-preview-heading">Preview</h2>
+        <p id="q-caption" class="hint">Type something to see it.</p>
+        <div id="q-preview" class="preview-strip"></div>
+      </section>
+
+      <form id="q-print-form" class="print" action="/api/quick/print" method="POST">
+        <h2>Print</h2>
+        <div class="field">
+          <label for="q-copies">Copies</label>
+          <input type="number" id="q-copies" name="copies" min="1" max="50" step="1" value="1" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="q-target">Printer address</label>
+          <input type="text" id="q-target" name="target" placeholder="192.168.1.50 or usb" aria-describedby="q-target-help" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+          <span id="q-target-help" class="hint">Same printer as the cable list. Margin, cutting and resolution come from the Default preset.</span>
+        </div>
+        <button type="submit" id="q-print-btn" class="primary">Print label</button>
+        <button type="button" id="q-download" class="linklike">Download print job (.bin) instead</button>
+      </form>
+    </div>
+  </main>
+
+  <template id="row-template">
+    <tr>
+      <td class="c-inc"><input type="checkbox" name="include" class="inc"></td>
+      <td><input type="text" name="label" class="mono wide" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></td>
+      <td class="c-xs"><input type="number" name="copies" min="0" max="20" step="1" inputmode="numeric"></td>
+      <td><input type="text" name="src" class="mono" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></td>
+      <td><input type="text" name="dst" class="mono" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></td>
+      <td><span class="kind"><span class="swatch" aria-hidden="true"></span><input type="text" name="kind" list="kinds" autocomplete="off" spellcheck="false"></span></td>
+      <td><select name="preset" class="preset-select"></select></td>
+      <td class="c-sm"><input type="text" name="length" autocomplete="off" spellcheck="false"></td>
+      <td class="c-sm"><input type="text" name="media" autocomplete="off" spellcheck="false"></td>
+      <td class="c-xs"><button type="button" class="remove" aria-label="Remove cable">×</button></td>
+    </tr>
+  </template>
+</body>
+</html>
