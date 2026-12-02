@@ -1,6 +1,6 @@
-# Cable labeler for the Brother PT-E550W
+# Primo
 
-Turn an AV signal-flow schematic into printed cable labels. Open the PDF (for example a Lucidchart export), check the cable list it finds, adjust how the labels look, and print them over Wi-Fi or USB. You can also type one-off labels by hand.
+Cable labels for the Brother PT-E550W. Primo turns an AV signal-flow schematic into printed cable labels. Open the PDF (for example a Lucidchart export), check the cable list it finds, adjust how the labels look, and print them over Wi-Fi or USB. You can also type one-off labels by hand.
 
 It runs the same way on macOS, Windows and Linux: a small Python server plus a web page in your browser, talking straight to the printer on TCP port 9100. No Brother driver or P-touch Editor needed.
 
@@ -47,7 +47,7 @@ source .venv/bin/activate          # if this terminal isn't already using it
 python -m labelapp
 ```
 
-`-m` runs the `labelapp` package as a program. It starts the server and opens http://localhost:8000 in your browser. Press **Ctrl+C** in the terminal to stop it.
+`-m` runs the `labelapp` package (Primo's code keeps that name) as a program. It starts the server and opens http://localhost:8000 in your browser. Press **Ctrl+C** in the terminal to stop it.
 
 After you update the app's files, stop it with Ctrl+C, start it again, and reload the page.
 

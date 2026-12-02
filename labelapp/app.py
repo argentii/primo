@@ -21,7 +21,7 @@ from .render import (DPI, JOB_LEVEL, LABEL_TYPES, OVERFLOW, PRINT_TEXT, ROTATION
 STATIC = Path(__file__).resolve().parent.parent / "static"
 MAX_UPLOAD = 50 * 1024 * 1024
 
-app = FastAPI(title="P-touch cable labeler")
+app = FastAPI(title="Primo: P-touch cable labels")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
