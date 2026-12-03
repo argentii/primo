@@ -749,6 +749,7 @@ async function refresh() {
     ]);
     if (seq !== refreshSeq) return; // a newer refresh is on its way
     strip.className = `preview-strip ${view}`;
+    strip.classList.toggle("fit", isFitting(view));
     $("#preview-card").classList.toggle("job-view", view === "job");
     strip.replaceChildren(...prev.labels.map((l) => previewFigure(l, view)));
     if (view === "job") markCuts(strip, prev.labels);
@@ -1105,6 +1106,39 @@ async function printQuick(dryRun) {
   }
 }
 
+// ---------- the big preview on the left ----------
+// Docked on the left (Label view) and in Quick label, each label is scaled to the space it has,
+// so the whole label shows without scrolling. CSS gives that space; this sizes the image in it.
+const wideLayout = matchMedia("(min-width: 961px)");
+const isDocked = () => !!$("#preview-card").closest("#preview-dock-slot");
+const isFitting = (view = state.view) => view === "label" && isDocked();
+
+function fitBigPreview(strip) {
+  const fit = strip.classList.contains("fit") && wideLayout.matches;
+  for (const b of $$(".zoomable", strip)) {
+    const img = $("img", b);
+    if (!fit) { img.style.width = img.style.height = ""; continue; }
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const { clientWidth: W, clientHeight: H } = b;
+    if (!w || !h || !W || !H) continue;
+    const k = Math.min(W / w, H / h, 4); // up to 4× the preview's own size
+    img.style.width = `${w * k}px`;
+    img.style.height = `${h * k}px`;
+  }
+}
+
+function wireFit() {
+  const strips = [$("#preview-strip"), $("#q-preview")];
+  const ro = new ResizeObserver((entries) => { for (const e of entries) fitBigPreview(e.target); });
+  for (const s of strips) {
+    ro.observe(s);
+    // images arrive as data: URLs and decode a moment after they're added
+    s.addEventListener("load", () => fitBigPreview(s), true);
+  }
+  wideLayout.addEventListener("change", () => strips.forEach(fitBigPreview));
+}
+
 // ---------- the zoomed label ----------
 // Click a preview label: it grows into the middle of the window over a darkened page (a view
 // transition from the preview image to the dialog's image), tilts a little toward the pointer,
@@ -1242,6 +1276,9 @@ function dockPreview(where) {
   btn.setAttribute("aria-pressed", String(left));
   $(".lbl", btn).textContent = left ? "Back to the side" : "Big, on the left";
   store.set("previewDock", left ? "left" : "side");
+  const strip = $("#preview-strip");
+  strip.classList.toggle("fit", isFitting());
+  fitBigPreview(strip);
   updateDockDirection();
 }
 
@@ -1361,6 +1398,7 @@ async function init() {
   initMenu();
   wireShortcuts();
   wireZoom();
+  wireFit();
 
   const dock = store.get("previewDock", "side");
   dockPreview(dock === "left" || dock === "cables" ? "left" : "side");
