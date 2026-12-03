@@ -2,10 +2,11 @@
 
 Cable labels for the Brother PT-E550W. Primo turns an AV signal-flow schematic into printed cable labels. Open the PDF (for example a Lucidchart export), check the cable list it finds, adjust how the labels look, and print them over Wi-Fi or USB. You can also type one-off labels by hand.
 
-It runs the same way on macOS, Windows and Linux: a small Python server plus a web page in your browser, talking straight to the printer on TCP port 9100. No Brother driver or P-touch Editor needed.
+It runs the same way on macOS, Windows and Linux: a small Python server plus a web page in your browser, talking straight to the printer on TCP port 9100. No Brother driver or P-touch Editor needed. You can run it with Python, or in Docker with nothing else to install (the easy way on Windows).
 
 - [Install](#install)
 - [Run](#run)
+- [Run with Docker](#run-with-docker)
 - [Connect the printer](#connect-the-printer)
 - [Using the app](#using-the-app)
 - [Presets](#presets)
@@ -17,6 +18,8 @@ It runs the same way on macOS, Windows and Linux: a small Python server plus a w
 - [Development](#development)
 
 ## Install
+
+On Windows, or if you'd rather not install Python, skip to [Run with Docker](#run-with-docker) after getting the code.
 
 You need **Python 3.11 or newer**. On macOS and Linux the command is `python3` (plain `python` usually doesn't exist until you activate the environment below). Check your version with `python3 --version`. On macOS, if it's older than 3.11, install a newer one with `brew install python@3.12` or from python.org.
 
@@ -59,6 +62,95 @@ Options for `python -m labelapp`:
 | `--port 8080` | Serve the page on a different port (default 8000). |
 | `--host 0.0.0.0` | Listen on every network interface, so other computers on your network can open the page. Primo has no login, so this mode requires an access code: a fresh random one is printed in the terminal at start-up, as part of the address to open (`http://<this-computer's-IP>:8000/?code=…`). The default, `127.0.0.1`, only allows this computer and needs no code. |
 | `--no-browser` | Don't open a browser tab on start (useful on a server or Raspberry Pi). |
+| `--container` | Used by the Docker image (see [Run with Docker](#run-with-docker)). Listens on every interface inside the container, because Docker can't forward to the container's own `127.0.0.1`, but keeps the this-computer-only rules with no access code. It's only safe when the port is published to `127.0.0.1` on the host, as `compose.yaml` does, so don't use it outside Docker. |
+
+## Run with Docker
+
+Docker runs Primo in a container with its own copy of Python and every package, so there's nothing else to install. This is the easiest way on **Windows**, and it works the same on macOS and Linux.
+
+First, **install Docker Desktop** from docker.com and start it. On Windows it needs WSL 2 (the Windows Subsystem for Linux); the installer offers to set it up. Wait until Docker Desktop says it's running. On a Mac, if a terminal then says `command not found: docker`, add Docker's folder to your PATH: `echo 'export PATH="$HOME/.docker/bin:$PATH"' >> ~/.zshrc` and open a new terminal (`>>` adds the line to the end of zsh's startup file).
+
+### The quick way: the published image
+
+Every update to `main` is built and published as a ready-made image, `ghcr.io/argentii/primo`, by the workflow in `.github/workflows/docker.yml`. You don't need the code. In PowerShell (Windows) or Terminal (Mac), run this as one line:
+
+```sh
+docker run -d --name primo --restart unless-stopped -p 127.0.0.1:8000:8000 -v primo-data:/data ghcr.io/argentii/primo:latest
+```
+
+- `docker run` downloads the image the first time, then creates and starts a container from it.
+- `-d` (detached) runs it in the background.
+- `--name primo` names the container, so later commands can say `primo`.
+- `--restart unless-stopped` starts it again after a reboot (whenever Docker Desktop is running), until you stop it yourself.
+- `-p 127.0.0.1:8000:8000` makes the page reachable at http://localhost:8000 from this computer only. Keep the `127.0.0.1:` part: Primo has no login.
+- `-v primo-data:/data` keeps your presets in a Docker volume named `primo-data`, so they survive updates.
+
+Then open **http://localhost:8000**.
+
+| Command | What it does |
+|---|---|
+| `docker stop primo` / `docker start primo` | Stops / starts it again. |
+| `docker logs -f primo` | Shows what it prints. `-f` (follow) keeps showing new lines; Ctrl+C stops watching. |
+| `docker pull ghcr.io/argentii/primo:latest` then `docker rm -f primo`, then the `docker run` line above again | Updates to the newest version. `pull` downloads it; `rm -f` (force) removes the running old container. Your presets stay in the volume. |
+
+If `docker run` says `denied` or `unauthorized`, the package is still private (see [Publishing the Docker image](#publishing-the-docker-image)).
+
+### From the code, with Docker Compose
+
+This is the way to go if you have the code (to change it, or before the image is published). Compose uses the published image when it can download it, and otherwise builds one from the `Dockerfile`.
+
+**1. Get the code** (see [Install](#install): `git clone`, or download the ZIP from GitHub and unzip it) and open a terminal in the `primo` folder: on Windows, PowerShell or Terminal (in File Explorer, right-click the folder and choose **Open in Terminal**).
+
+**2. Build and start it:**
+
+```sh
+docker compose up -d --build
+```
+
+- `docker compose` reads `compose.yaml` in this folder, which describes the Primo container, its port and where it keeps your presets.
+- `up` creates the container and starts it.
+- `-d` (detached) runs it in the background, so you get the terminal back and can close it.
+- `--build` builds the image from the `Dockerfile` in this folder, so it includes any changes you made. The first build downloads Python and the packages and takes a few minutes; later builds reuse what hasn't changed. Leave `--build` off to use the published image instead.
+
+**3. Open http://localhost:8000** in your browser. (It doesn't open a tab by itself the way `python -m labelapp` does.)
+
+Primo keeps running in the background, and starts again on its own after a restart whenever Docker Desktop is running (`restart: unless-stopped` in `compose.yaml`). For that, turn on **Start Docker Desktop when you sign in** in Docker Desktop's settings.
+
+Everyday commands (run them in the `primo` folder):
+
+| Command | What it does |
+|---|---|
+| `docker compose down` | Stops Primo and removes the container. Your presets are kept. |
+| `docker compose up -d` | Starts it again (no `--build` needed if nothing changed). |
+| `docker compose logs -f` | Shows what Primo prints. `-f` (follow) keeps showing new lines; Ctrl+C stops watching without stopping Primo. |
+| `docker compose pull` then `docker compose up -d` | Updates to the newest published image. `pull` downloads it; `up` replaces the container if the image changed. |
+| `git pull` then `docker compose up -d --build` | Updates to the newest code and builds it yourself. `git pull` downloads the changes, and `--build` rebuilds the image with them. |
+
+### Notes for both ways
+
+**Printing from Docker:** use Wi-Fi. Type the printer's IP address in the top bar as usual; the container reaches your network through your computer. **USB doesn't work in Docker** on Windows or macOS: Docker Desktop runs containers inside a small virtual machine that can't see your USB devices, so `usb` reports that no printer was found. For USB, run Primo with Python instead. **More → Download print job** works either way.
+
+**Presets** are saved in a Docker volume named `primo-data` (shown in Docker Desktop under **Volumes**; both ways use the same one), not in `presets.json` in the folder, so they survive rebuilds and updates. `docker compose down` keeps them; only `docker compose down -v` (`-v` removes volumes too) deletes them. To back them up or move them in from a Python install:
+
+```sh
+docker cp primo:/data/presets.json presets-backup.json   # copy out of the container
+docker cp presets.json primo:/data/presets.json          # copy in
+docker restart primo                                     # then reload the page
+```
+
+`docker cp` copies a file between the container (`primo:` followed by a path inside it) and the current folder. It works the same whether you started Primo with `docker run` or Compose, since both name the container `primo`.
+
+**Fonts** are built into the image. To add one, put it in `fonts/` and use the Compose way with `docker compose up -d --build`; the published image has only the bundled fonts. If you add Letter Gothic (see [Fonts](#fonts)), don't upload that image to a public registry such as Docker Hub, since its license doesn't allow sharing it.
+
+**Another port:** with `docker run`, change the first 8000 in `-p 127.0.0.1:8000:8000`. With Compose, in `compose.yaml`, change the first number in `"127.0.0.1:8000:8000"` (for example `"127.0.0.1:8080:8000"`), run `docker compose up -d`, and open http://localhost:8080. Keep the `127.0.0.1:` part: it's what stops other computers from reaching Primo, which has no login.
+
+**Sharing with other computers (optional):** this is Docker's version of `--host 0.0.0.0` (see [Run](#run)). In `compose.yaml`, change the port line to `"8000:8000"` (no `127.0.0.1:`, so other computers can connect) and add this line under `restart:`, at the same indent:
+
+```yaml
+    command: ["python", "-m", "labelapp", "--container", "--host", "0.0.0.0"]
+```
+
+Then run `docker compose up -d` and `docker compose logs` to see the access code. Others open `http://<your computer's IP>:8000/?code=<the code>`. A new code is made every time the container starts. On Windows, allow Docker Desktop through the firewall if it asks.
 
 ## Connect the printer
 
@@ -136,7 +228,7 @@ The row of keys at the top of the settings panel chooses which preset you're edi
 - A preset can use a different tape from Default. One print job can only use one tape, so in that case print one preset at a time with the **Print** menu in the print bar and swap the cassette between runs.
 - **Reset Default to factory settings** puts Default back the way it shipped.
 
-Presets are saved in `presets.json`, created on first run from `presets.default.json`. To start completely over, delete `presets.json`. When the app is updated it upgrades an older `presets.json` automatically and keeps the old one as `presets.backup-vN.json`.
+Presets are saved in `presets.json`, created on first run from `presets.default.json`. It sits in the app's folder, or in the folder named by the `PRIMO_DATA_DIR` environment variable if that's set (Docker sets it to `/data`; see [Run with Docker](#run-with-docker)). To start completely over, delete `presets.json`. When the app is updated it upgrades an older `presets.json` automatically and keeps the old one as `presets.backup-vN.json`.
 
 Included presets:
 
@@ -197,7 +289,7 @@ Monospaced fonts are wide, so for long cable wraps either lower the size or use 
 
 The page itself uses IBM Plex Mono and DotGothic16 (for the preview's readouts), served from `static/fonts/` with their licenses, so it never loads anything from the internet.
 
-**Adding fonts:** drop `.ttf`, `.otf` or Type 1 (`.pfb`, with its `.afm` file beside it for spacing) files into `fonts/` and restart the app.
+**Adding fonts:** drop `.ttf`, `.otf` or Type 1 (`.pfb`, with its `.afm` file beside it for spacing) files into `fonts/` and restart the app. In Docker, rebuild instead: `docker compose up -d --build`.
 
 **Matching the printer's own font:** the PT-E550W's monospaced built-in font is **Letter Gothic** (it shows as `LGO` on the printer's screen). The original is commercial. URW's version is free for non-commercial use under the Aladdin Free Public License: download `lettergothic.zip` from ctan.org/pkg/lettergothic and copy its `.pfb` and `.afm` files into `fonts/`. Because of that license, those files aren't included here and shouldn't be committed to a public copy of this app. URW's version is narrower and lighter than the printer's: its Bold strokes print about one dot wide at 6 pt, and every cable wrap fits at 5.75 pt at full width (7.75 pt at 75% width).
 
@@ -217,6 +309,7 @@ Text is drawn with FreeType's hinting directly onto the printer's dot grid, rath
 Primo has no login, so it's built to be reachable only from the computer it runs on:
 
 - It listens on `127.0.0.1` (this computer only) unless you start it with `--host`, and then it requires the access code printed at start-up.
+- In Docker, `compose.yaml` publishes the port on `127.0.0.1` only, which does the same job. The container runs as an ordinary user, not root, and can only write to its presets volume.
 - It only answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`. Open it at `http://localhost:8000`; your computer's network name or IP won't work unless you used `--host`. This blocks *DNS rebinding*, a trick where a hostile website points its own domain at your computer to talk to Primo.
 - Actions such as printing or saving presets are refused unless they come from Primo's own page, so another website open in your browser can't trigger them. Other sites can't show Primo inside a frame either.
 - The server caps sizes and numbers it receives (2,000 cables per request, 200 pt text, 1 m labels, 50 presets), and exported CSV cells that would open as spreadsheet formulas are made plain text.
@@ -243,6 +336,18 @@ python -m pytest tests -q
 
 `-q` (quiet) prints a short summary instead of every test name. One test renders every cable in a real schematic, encodes the print job, decodes it back and checks it matches the rendered labels dot for dot. It uses the first PDF in `test_schematic/`, or the file named by the `LABELAPP_SAMPLE_PDF` environment variable, and is skipped if there's none.
 
+### Publishing the Docker image
+
+`.github/workflows/docker.yml` builds the image for Intel/AMD and ARM (`linux/amd64`, `linux/arm64`) and publishes it to GitHub's container registry as `ghcr.io/argentii/primo`, after the tests pass. It runs:
+
+- on every push to `main`: tag `latest`;
+- on a version tag: `git tag v1.0.0` then `git push origin v1.0.0` publishes tags `1.0.0` and `1.0` (`git tag` names the current commit; `git push origin <tag>` sends that tag to GitHub);
+- by hand from the **Actions** tab (**Publish Docker image → Run workflow**) on any branch: tag named after the branch.
+
+Every image also gets a `sha-<commit>` tag. The workflow builds from the repository's files, so fonts that aren't committed (Letter Gothic) are never in the published image.
+
+The first publish creates the package as **private**, matching a private repository. To let anyone run it without logging in, open the package (the repository's page → **Packages** → **primo**) → **Package settings** → **Change visibility** → **Public**. A public image contains Primo's code, so anyone can read that code even if the repository stays private. To use a private package instead, each person needs access to it and runs `docker login ghcr.io` once, with their GitHub username and a personal access token that has the `read:packages` scope as the password.
+
 Files:
 
 ```
@@ -256,6 +361,10 @@ labelapp/printer.py   print job encoding and sending
 static/               the web page (static/fonts: the page's own fonts and licenses)
 fonts/                label fonts and their licenses
 tests/                tests
+Dockerfile            how the Docker image is built
+compose.yaml          runs the image: port, presets volume, restart policy
+.github/workflows/docker.yml  tests, then builds and publishes the image to ghcr.io
+.dockerignore         files kept out of the image (tests, your presets, .git, .venv)
 ```
 
 Printer protocol handling uses the open-source [`ptouch`](https://github.com/nbuchwitz/ptouch) library (LGPL-2.1), with the PT-E550W layout from Brother's Raster Command Reference.

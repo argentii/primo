@@ -1,0 +1,20 @@
+# Start:  docker compose up -d --build     Stop:  docker compose down
+# Then open http://localhost:8000 in your browser.
+services:
+  primo:
+    # Uses the published image when it can download it; otherwise, or with --build,
+    # builds from the Dockerfile in this folder.
+    image: ghcr.io/argentii/primo:latest
+    build: .
+    container_name: primo
+    ports:
+      # Only this computer can open the page. Keep the 127.0.0.1 part: without it, anyone on
+      # your network could use Primo with no login. To change the port, edit the first 8000.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - primo-data:/data      # saved presets
+    restart: unless-stopped
+
+volumes:
+  primo-data:
+    name: primo-data   # same volume as the README's docker run command, whatever this folder is called

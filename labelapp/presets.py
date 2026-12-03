@@ -1,6 +1,7 @@
 """Label presets: a Default set of settings plus named presets that override parts of it.
 
-Stored in presets.json next to the app (created from presets.default.json on first run), so they
+Stored in presets.json next to the app, or in $PRIMO_DATA_DIR if set (created from
+presets.default.json on first run), so they
 survive restarts and are shared by every browser that opens the app. A preset applies to cables
 whose From or To end starts with one of its match prefixes (spaces and case are ignored, so the
 prefix USER matches both "USER HDMI" and "USERHDMI").
@@ -18,7 +19,10 @@ from pathlib import Path
 from .render import JOB_LEVEL, Settings
 
 ROOT = Path(__file__).resolve().parent.parent
-PRESETS_FILE = ROOT / "presets.json"
+# PRIMO_DATA_DIR moves your saved presets (and their backups) out of the app folder, e.g. to a
+# Docker volume so they survive rebuilding the image. presets.default.json stays with the app.
+DATA_DIR = Path(os.environ.get("PRIMO_DATA_DIR") or ROOT)
+PRESETS_FILE = DATA_DIR / "presets.json"
 DEFAULTS_FILE = ROOT / "presets.default.json"
 BASE_ID = "default"
 

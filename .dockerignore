@@ -1,0 +1,16 @@
+# Keep the image small and free of personal files: only what the Dockerfile copies matters.
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.DS_Store
+tests/
+test_schematic/
+presets.json
+presets.backup-*.json
+*.bin
+Dockerfile
+compose.yaml
+.dockerignore
+.github
