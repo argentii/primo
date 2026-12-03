@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from . import presets as P
 from .extract import DEFAULT_PALETTE, extract_cables
 from .security import Guard
-from .printer import check_reachable, print_labels
+from .printer import check_reachable, preflight, print_labels, read_status
 from .render import (DPI, JOB_LEVEL, LABEL_TYPES, OVERFLOW, PRINT_TEXT, ROTATIONS, SIZE_MODES, TAPES, Settings, font_menu, list_fonts,
                      label_mm, max_fit_pt, preview_png, print_pins, quick_spec, render_label, specs_for)
 
@@ -63,6 +63,7 @@ class LabelsRequest(BaseModel):
 class PrintRequest(LabelsRequest):
     target: str = Field("", max_length=255)
     dry_run: bool = False
+    check_printer: bool = True  # ask the printer for its status first (see printer.preflight)
 
 
 def _config(req: LabelsRequest) -> dict:
@@ -238,6 +239,7 @@ def do_print(req: PrintRequest):
         raise HTTPException(400, "Enter the printer's IP address (or 'usb')")
     job_settings = Settings.from_dict({**cfg["base"], "tape": tapes.pop()})
     imgs = [img for *_, img in rendered]
+    note = _preflight(req, job_settings.tape)
     try:
         job = print_labels(imgs, job_settings, req.target, dry_run=req.dry_run)
     except Exception as e:
@@ -245,8 +247,18 @@ def do_print(req: PrintRequest):
     if req.dry_run:
         return Response(job, media_type="application/octet-stream",
                         headers={"Content-Disposition": 'attachment; filename="labels.bin"'})
-    return {"labels": len(imgs), "bytes": len(job),
+    return {"labels": len(imgs), "bytes": len(job), "printer_note": note,
             "tape_mm": round(sum(_label_mm(i, job_settings.margin_mm) for i in imgs), 1)}
+
+
+def _preflight(req, tape_key: str) -> str:
+    """Ask the printer whether it can take the job; refuse with its reason if not."""
+    if req.dry_run or not req.check_printer:
+        return ""
+    ok, msg = preflight(req.target, tape_key)
+    if not ok:
+        raise HTTPException(409, msg)
+    return msg
 
 
 class QuickRequest(BaseModel):
@@ -256,6 +268,7 @@ class QuickRequest(BaseModel):
     presets: dict | None = None  # for the job-level settings (margin, cut, resolution)
     target: str = Field("", max_length=255)
     dry_run: bool = False
+    check_printer: bool = True
 
 
 def _quick(req: QuickRequest):
@@ -283,6 +296,7 @@ def quick_print(req: QuickRequest):
     if not req.dry_run and not req.target.strip():
         raise HTTPException(400, "Enter the printer's IP address (or 'usb')")
     imgs = [img] * req.copies
+    note = _preflight(req, s.tape)
     try:
         job = print_labels(imgs, s, req.target, dry_run=req.dry_run)
     except Exception as e:
@@ -290,7 +304,8 @@ def quick_print(req: QuickRequest):
     if req.dry_run:
         return Response(job, media_type="application/octet-stream",
                         headers={"Content-Disposition": 'attachment; filename="quick-label.bin"'})
-    return {"labels": len(imgs), "bytes": len(job), "tape_mm": round(_label_mm(img, s.margin_mm) * len(imgs), 1)}
+    return {"labels": len(imgs), "bytes": len(job), "printer_note": note,
+            "tape_mm": round(_label_mm(img, s.margin_mm) * len(imgs), 1)}
 
 
 class CheckRequest(BaseModel):
@@ -299,8 +314,24 @@ class CheckRequest(BaseModel):
 
 @app.post("/api/check")
 def check(req: CheckRequest):
+    """Can Primo reach the printer, and is it ready? `status` is None when the printer accepted
+    the connection but didn't report its status."""
     ok, msg = check_reachable(req.target)
-    return {"ok": ok, "message": msg}
+    if not ok:
+        return {"ok": False, "message": msg, "status": None}
+    try:
+        st = read_status(req.target)
+    except ValueError:
+        return {"ok": False, "status": None,
+                "message": "Something answered at this address, but it isn't a Brother P-touch printer."}
+    except OSError as e:
+        return {"ok": False, "message": f"Couldn't reach the printer: {e}", "status": None}
+    if st is None:
+        return {"ok": True, "status": None,
+                "message": f"{msg} It didn't report its status, so tape and errors can't be checked."}
+    return {"ok": not st.errors, "message": st.describe(),
+            "status": {"width_mm": st.width_mm, "media": st.media, "errors": st.errors,
+                       "warnings": st.warnings, "model_code": st.model_code}}
 
 
 # Outermost layer: host, origin and access-code checks plus security headers on every response.

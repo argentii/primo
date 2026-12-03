@@ -64,7 +64,9 @@ Options for `python -m labelapp`:
 **Wi-Fi (recommended):**
 
 1. Connect the PT-E550W to your Wi-Fi network from the printer's menu or with Brother's setup tool, and note its IP address. Reserving that address in your router keeps it from changing.
-2. In the app, type the IP into **Printer address** and press **Test**. A ✓ next to the button means the printer answered; ✕ means it didn't (check that it's on, awake and on the same network).
+2. In the app, type the IP into **Printer address** and press **Test**. Primo connects and asks the printer for its status: the tape loaded and its width, and any problem such as no tape or the cover open. ✓ means it's ready; ✕ means it isn't, and the message says why. If the printer accepts the connection but doesn't report its status (some do this over Wi-Fi), Test says so and printing still works; Primo just can't check the tape first.
+
+Before every print, Primo asks for the status again and stops with the printer's reason if it has no tape, the tape ran out, the cover is open, or the loaded tape isn't the width the labels were drawn for. It also refuses to send labels to a device that answers but isn't a Brother P-touch (useful on a network where the saved address now belongs to something else).
 
 **USB:** type `usb` as the printer address. This needs libusb:
 
@@ -202,7 +204,7 @@ The printer is the more exposed part: anyone on the same network can send it pri
 
 ## Limitations
 
-- **No printer status yet.** The app sends the job and reports it as sent; it doesn't ask the printer whether it printed. If the tape runs out, the cover is open, or the wrong tape is loaded, the printer stops and shows the error on its own screen, and the app won't know. After fixing it, untick the cables that already printed and print the rest.
+- **Status is checked before printing, not during.** If the tape runs out partway through a job, the printer stops and shows it on its own screen, but the app still reports the job as sent. If your printer doesn't answer status requests over Wi-Fi, even the check before printing is skipped.
 - The printer's own label modes (Cable Wrap and so on) can't be triggered from a computer: it only accepts raster images. The app draws the same layouts itself.
 - One tape width per print job.
 
