@@ -1,0 +1,10 @@
+# What Primo itself uses. requirements.txt is generated from this (see its header).
+ptouch==1.1.0          # printer protocol (raster commands, PackBits)
+pyusb==1.3.1           # USB printing; ptouch imports it even for Wi-Fi
+pymupdf==2.2           # reading schematics
+pillow==13.0.0
+freetype-py==2.5.1     # hinted 1-bit text
+numpy==2.5.5
+fastapi==0.165.0
+uvicorn==0.55.0
+python-multipart==0.0.34   # PDF uploads

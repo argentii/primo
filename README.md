@@ -38,7 +38,7 @@ pip install -r requirements.txt
 
 - `python3 -m venv .venv`: `-m venv` runs Python's built-in environment tool, which creates an isolated environment in a folder named `.venv`, so these packages don't touch the rest of your system.
 - `source .venv/bin/activate` (on Windows, `.venv\Scripts\activate`) switches this terminal to that environment. Do this again each time you open a new terminal.
-- `pip install -r requirements.txt`: `-r` tells pip to install every package listed in that file.
+- `pip install -r requirements.txt`: `-r` tells pip to install every package listed in that file. The file pins the exact version of every package, with checksums, so pip installs exactly those files and stops if anything doesn't match.
 
 ## Run
 
@@ -211,8 +211,11 @@ The printer is the more exposed part: anyone on the same network can send it pri
 Run the tests:
 
 ```sh
+pip install pytest httpx
 python -m pytest tests -q
 ```
+
+`pytest` runs the tests and `httpx` lets them call the web API without starting a server.
 
 `-q` (quiet) prints a short summary instead of every test name. One test renders every cable in a real schematic, encodes the print job, decodes it back and checks it matches the rendered labels dot for dot. It uses the first PDF in `test_schematic/`, or the file named by the `LABELAPP_SAMPLE_PDF` environment variable, and is skipped if there's none.
 
@@ -232,5 +235,15 @@ tests/                tests
 ```
 
 Printer protocol handling uses the open-source [`ptouch`](https://github.com/nbuchwitz/ptouch) library (LGPL-2.1), with the PT-E550W layout from Brother's Raster Command Reference.
+
+**Updating packages:** Primo's own needs are in `requirements.in`; `requirements.txt` is generated from it with exact versions and checksums. To move to newer versions on purpose:
+
+```sh
+pip install pip-tools
+pip-compile --generate-hashes --allow-unsafe --strip-extras --upgrade requirements.in
+python -m pytest tests -q
+```
+
+`--generate-hashes` records each file's checksum, `--allow-unsafe` also pins pip's own tools if any package needs them, `--strip-extras` keeps the file plain, and `--upgrade` picks the newest versions allowed instead of keeping the current ones. Run the tests before committing the new `requirements.txt`.
 
 Keep this README up to date: when a feature is added or changed, update the matching section here in the same change.
