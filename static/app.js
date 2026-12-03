@@ -794,7 +794,13 @@ function previewFigure(l, view = "label") {
   if (view === "actual") {
     img.addEventListener("load", () => { img.style.width = `${img.naturalWidth * CSS_PX_PER_PREVIEW_PX}px`; img.style.height = "auto"; }, { once: true });
   }
-  fig.append(img);
+  const zoom = el("button", { type: "button", className: "zoomable" }, img);
+  const what = l.cable || "the quick label";
+  zoom.setAttribute("aria-label", `See ${what}${end} up close`);
+  zoom.dataset.title = l.cable || $("#q-text").value.replace(/\n/g, " / ");
+  zoom.dataset.info = [l.end ? (l.end === "src" ? "From end" : "To end") : "", l.preset_name, l.tape, l.length_mm ? `${l.length_mm} mm` : ""]
+    .filter(Boolean).join(" · ");
+  fig.append(zoom);
   if (l.cable !== undefined) {
     const parts = view === "job"
       ? [l.cable + (l.end ? ` · ${l.end === "src" ? "from" : "to"}` : "")]
@@ -1099,6 +1105,114 @@ async function printQuick(dryRun) {
   }
 }
 
+// ---------- the zoomed label ----------
+// Click a preview label: it grows into the middle of the window over a darkened page (a view
+// transition from the preview image to the dialog's image), tilts a little toward the pointer,
+// and can be turned a quarter at a time.
+const zoom = { source: null, turns: 0 };
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const canMorph = () => typeof document.startViewTransition === "function" && !reducedMotion();
+
+function fitZoom() {
+  const img = $("#zoom-img");
+  const box = $("#zoom-tilt");
+  const stage = $("#zoom-stage").getBoundingClientRect();
+  const w = img.naturalWidth || 1;
+  const h = img.naturalHeight || 1;
+  const sideways = zoom.turns % 2 === 1;
+  const [bw, bh] = sideways ? [h, w] : [w, h];
+  // leave room around it: a tilted label pokes out past its box
+  const k = Math.min((stage.width * 0.8) / bw, (stage.height * 0.8) / bh, 5);
+  img.style.width = `${w * k}px`;
+  img.style.height = `${h * k}px`;
+  img.style.rotate = `${zoom.turns * 90}deg`;
+  box.style.width = `${bw * k}px`;
+  box.style.height = `${bh * k}px`;
+}
+
+// The tilt is set up once and kept: vanilla-tilt 1.8.1's destroy() doesn't cancel the reset it
+// schedules when the pointer leaves, so tearing it down on close can throw a frame later.
+function startTilt() {
+  const box = $("#zoom-tilt");
+  const wanted = !reducedMotion() && matchMedia("(hover: hover)").matches && !!window.VanillaTilt;
+  if (wanted && !box.vanillaTilt) {
+    window.VanillaTilt.init(box, { max: 6, perspective: 2400, speed: 500, scale: 1, glare: false, gyroscope: false, reset: true });
+  } else if (!wanted && box.vanillaTilt) {
+    box.vanillaTilt.destroy(); // only when reduced motion was turned on since; the pointer isn't on it now
+  }
+}
+
+// lay the label flat again (before the close animation takes its snapshot)
+function stopTilt() {
+  const box = $("#zoom-tilt");
+  const tilt = box.vanillaTilt;
+  if (tilt?.updateCall) cancelAnimationFrame(tilt.updateCall);
+  box.style.transition = "";
+  box.style.transform = "";
+}
+
+async function openZoom(button) {
+  const d = $("#zoom");
+  const src = $("img", button);
+  const img = $("#zoom-img");
+  zoom.source = button;
+  zoom.turns = 0;
+  img.src = src.src;
+  img.alt = src.alt;
+  $("#zoom-title").textContent = button.dataset.title || "Label";
+  $("#zoom-info").textContent = button.dataset.info || "";
+  $("#zoom-status").textContent = "";
+  try { await img.decode(); } catch { /* shown anyway */ }
+  const show = () => { d.showModal(); fitZoom(); };
+  if (!canMorph()) { show(); startTilt(); return; }
+  src.style.viewTransitionName = "zoom-label";
+  const t = document.startViewTransition(() => {
+    src.style.viewTransitionName = "";
+    img.style.viewTransitionName = "zoom-label";
+    show();
+  });
+  t.finished.finally(() => { img.style.viewTransitionName = ""; startTilt(); });
+}
+
+function closeZoom() {
+  const d = $("#zoom");
+  if (!d.open) return;
+  stopTilt();
+  const img = $("#zoom-img");
+  const src = zoom.source?.isConnected ? $("img", zoom.source) : null;
+  if (!src || !canMorph()) { d.close(); return; }
+  img.style.viewTransitionName = "zoom-label";
+  const t = document.startViewTransition(() => {
+    img.style.viewTransitionName = "";
+    d.close();
+    src.style.viewTransitionName = "zoom-label";
+  });
+  t.finished.finally(() => { src.style.viewTransitionName = ""; });
+}
+
+function wireZoom() {
+  const d = $("#zoom");
+  for (const strip of [$("#preview-strip"), $("#q-preview")]) {
+    strip.addEventListener("click", (e) => { const b = e.target.closest(".zoomable"); if (b) openZoom(b); });
+  }
+  $("#zoom-close").addEventListener("click", closeZoom);
+  $("#zoom-rotate").addEventListener("click", () => {
+    zoom.turns += 1; // keeps counting up so the turn always goes clockwise
+    fitZoom();
+    $("#zoom-status").textContent = `Turned to ${(zoom.turns % 4) * 90} degrees`;
+  });
+  // clicking the darkened area around the label closes it, like the backdrop of a smaller dialog
+  d.addEventListener("click", (e) => { if (e.target === d || e.target === $("#zoom-stage")) closeZoom(); });
+  // Escape: animate the way back instead of closing at once
+  d.addEventListener("cancel", (e) => { e.preventDefault(); closeZoom(); });
+  d.addEventListener("close", () => {
+    stopTilt();
+    const b = zoom.source;
+    if (b?.isConnected && !$("#ask").open) b.focus({ focusVisible: false });
+  });
+  addEventListener("resize", () => { if (d.open) fitZoom(); });
+}
+
 // ---------- modes and the moving parts ----------
 function setMode(mode) {
   if (state.editingRow) commitEdit(false);
@@ -1246,6 +1360,7 @@ async function init() {
   wireQuick();
   initMenu();
   wireShortcuts();
+  wireZoom();
 
   const dock = store.get("previewDock", "side");
   dockPreview(dock === "left" || dock === "cables" ? "left" : "side");
@@ -1599,7 +1714,7 @@ function wireQuick() {
 
 function wireShortcuts() {
   document.addEventListener("keydown", (e) => {
-    if ($("#ask").open) return;
+    if ($("#ask").open || $("#zoom").open) return;
     const mod = e.metaKey || e.ctrlKey;
     const typing = e.target.closest("input, textarea, select, [contenteditable]");
     if (mod && !e.altKey && e.key.toLowerCase() === "p") { e.preventDefault(); doPrint(false); }

@@ -188,6 +188,7 @@ The page has two modes, chosen in the top bar: **Cables** (from a schematic) and
    - **Label** shows the selected cable. **Whole job** shows every label in the job end to end, like the tape that comes out, with ×2 and so on for copies. **1:1** shows the selected label at roughly real size (how close depends on your screen).
    - **Big, on the left** moves the preview above the cable list, so it stays in view while you work in the settings on the right, which then scroll on their own. **Back to the side** returns it.
    - Notes under the preview are tagged by kind: **Shrunk**, **Wrapped**, or **Note** (such as the size chosen for the whole preset). **Cut off** marks text that won't fit on the tape.
+   - Click a label in the preview (in any view, and in Quick label) to see it up close. It grows into the middle of the window over a darkened page and tilts slightly toward the pointer as you move over it. **Rotate 90°** turns it a quarter turn clockwise each time, for reading a label that prints sideways. **Close**, Escape or a click outside the label puts it back. With reduce motion turned on in your system settings, it opens and closes without moving and doesn't tilt.
 7. **Adjust the look** in the settings panel (see [Presets](#presets) and [Label settings](#label-settings)).
 8. **Print** from the print bar along the bottom.
    - The left side reads out what the button will print: the number of labels, the tape and how much of it, plus anything cut off.
@@ -287,7 +288,7 @@ Bundled (all free to use and share; licenses are in `fonts/`):
 
 Monospaced fonts are wide, so for long cable wraps either lower the size or use **Character width** (at 75%, they all fit at 6.5 pt). For small text, SemiBold or heavier prints much more clearly than Regular or Light. Fira Code's joined characters (ligatures) aren't used; text prints exactly as typed.
 
-The page itself uses IBM Plex Mono and DotGothic16 (for the preview's readouts), served from `static/fonts/` with their licenses, so it never loads anything from the internet.
+The page itself uses IBM Plex Mono and DotGothic16 (for the preview's readouts), served from `static/fonts/` with their licenses, so it never loads anything from the internet. Likewise the tilt in the close-up view comes from [vanilla-tilt.js](https://github.com/micku7zu/vanilla-tilt.js) 1.8.1 (MIT), kept unchanged in `static/vendor/` with its license (npm checksum `sha512-hPB1XUsnh+SIeVSW2beb5RnuFxz4ZNgxjGD78o52F49gS4xaoLeEMh9qrQnJrnEn/vjjBI7IlxrrXmz4tGV0Kw==`).
 
 **Adding fonts:** drop `.ttf`, `.otf` or Type 1 (`.pfb`, with its `.afm` file beside it for spacing) files into `fonts/` and restart the app. In Docker, rebuild instead: `docker compose up -d --build`.
 
@@ -358,7 +359,7 @@ labelapp/render.py    label layout, sizing, wrapping and rendering
 labelapp/text.py      hinted 1-bit text at separate across/along resolutions (FreeType)
 labelapp/presets.py   presets: storage, upgrades, matching cables to presets
 labelapp/printer.py   print job encoding and sending
-static/               the web page (static/fonts: the page's own fonts and licenses)
+static/               the web page (static/fonts: its fonts; static/vendor: vanilla-tilt.js; each with its license)
 fonts/                label fonts and their licenses
 tests/                tests
 Dockerfile            how the Docker image is built
