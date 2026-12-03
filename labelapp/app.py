@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from . import presets as P
 from .extract import DEFAULT_PALETTE, extract_cables
 from .security import Guard
-from .printer import check_reachable, preflight, print_labels, read_status
+from .printer import check_reachable, preflight_reason, print_labels, read_status
 from .render import (DPI, JOB_LEVEL, LABEL_TYPES, OVERFLOW, PRINT_TEXT, ROTATIONS, SIZE_MODES, TAPES, Settings, font_menu, list_fonts,
                      label_mm, max_fit_pt, preview_png, print_pins, quick_spec, render_label, specs_for)
 
@@ -233,8 +233,9 @@ def do_print(req: PrintRequest):
     tapes = {s.tape for _, _, s, _, _ in rendered}
     if len(tapes) > 1:
         names = ", ".join(f"{g['name']} on {g['tape_name']}" for g in _groups(cfg, rendered))
-        raise HTTPException(409, f"These labels need different tapes ({names}). "
-                                 "Print one preset at a time and swap the cassette in between.")
+        raise HTTPException(409, {"message": f"These labels need different tapes ({names}). "
+                                             "Print one preset at a time and swap the cassette in between.",
+                                  "reason": "mixed_tapes"})
     if not req.dry_run and not req.target.strip():
         raise HTTPException(400, "Enter the printer's IP address (or 'usb')")
     job_settings = Settings.from_dict({**cfg["base"], "tape": tapes.pop()})
@@ -252,12 +253,15 @@ def do_print(req: PrintRequest):
 
 
 def _preflight(req, tape_key: str) -> str:
-    """Ask the printer whether it can take the job; refuse with its reason if not."""
+    """Ask the printer whether it can take the job; refuse with its reason if not.
+
+    A refusal's detail is {"message", "reason"}, so the page can offer "Print anyway" when only
+    the tape width differs (reason "tape_width")."""
     if req.dry_run or not req.check_printer:
         return ""
-    ok, msg = preflight(req.target, tape_key)
+    ok, msg, reason = preflight_reason(req.target, tape_key)
     if not ok:
-        raise HTTPException(409, msg)
+        raise HTTPException(409, {"message": msg, "reason": reason})
     return msg
 
 

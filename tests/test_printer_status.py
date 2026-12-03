@@ -91,16 +91,18 @@ def test_ready_printer_gets_the_job(api):
     assert fake.jobs and b"\x1biz" in fake.jobs[0]
 
 
-@pytest.mark.parametrize("reply, words", [
-    (frame(err2=0x10), "cover is open"),
-    (frame(width=0, err1=0x01), "no tape"),
-    (frame(err1=0x02), "run out"),
-    (frame(width=12), "12 mm tape"),
-    (b"HTTP/1.1 400 Bad Request\r\n\r\n" + b" " * 8, "isn't a Brother P-touch"),
+@pytest.mark.parametrize("reply, words, reason", [
+    (frame(err2=0x10), "cover is open", "printer"),
+    (frame(width=0, err1=0x01), "no tape", "printer"),
+    (frame(err1=0x02), "run out", "printer"),
+    (frame(width=12), "12 mm tape", "tape_width"),
+    (b"HTTP/1.1 400 Bad Request\r\n\r\n" + b" " * 8, "isn't a Brother P-touch", "not_brother"),
 ])
-def test_problems_stop_the_job(api, reply, words):
+def test_problems_stop_the_job(api, reply, words, reason):
     r, fake = run(api, reply)
-    assert r.status_code == 409 and words in r.json()["detail"], r.text
+    detail = r.json()["detail"]
+    assert r.status_code == 409 and words in detail["message"], r.text
+    assert detail["reason"] == reason
     assert not fake.jobs
 
 

@@ -139,27 +139,34 @@ def _read_status_usb() -> PrinterStatus | None:
 
 
 def preflight(target: str, tape_key: str | None) -> tuple[bool, str]:
-    """Check the printer before sending a job: (go ahead?, message).
+    """Check the printer before sending a job: (go ahead?, message). See preflight_reason."""
+    ok, msg, _ = preflight_reason(target, tape_key)
+    return ok, msg
 
-    Refuses when something answers that isn't a Brother P-touch, when the printer reports a
-    problem (no tape, cover open...), or when its tape isn't the width the labels were drawn
-    for. A printer that doesn't answer at all is printed to anyway, as before."""
+
+def preflight_reason(target: str, tape_key: str | None) -> tuple[bool, str, str]:
+    """Check the printer before sending a job: (go ahead?, message, reason).
+
+    Refuses when something answers that isn't a Brother P-touch ("not_brother"), when it can't
+    be reached ("unreachable"), when the printer reports a problem such as no tape or the cover
+    open ("printer"), or when its tape isn't the width the labels were drawn for ("tape_width").
+    A printer that doesn't answer at all is printed to anyway, as before (reason "")."""
     try:
         st = read_status(target)
     except ValueError:
         return False, ("Something answered at this address, but it isn't a Brother P-touch printer. "
-                       "Check the printer address.")
+                       "Check the printer address."), "not_brother"
     except OSError as e:
-        return False, f"Couldn't reach the printer: {e}"
+        return False, f"Couldn't reach the printer: {e}", "unreachable"
     if st is None:
-        return True, "The printer didn't report its status, so it couldn't be checked first."
+        return True, "The printer didn't report its status, so it couldn't be checked first.", ""
     if st.errors:
-        return False, st.describe()
+        return False, st.describe(), "printer"
     want = TAPES[tape_key][2] if tape_key and tape_key.startswith("tze") else None
     if want and st.width_mm and st.width_mm != round(want):
         return False, (f"The printer has {st.width_mm} mm tape, but these labels are for {TAPES[tape_key][0]}. "
-                       "Swap the cassette or change the preset's tape.")
-    return True, st.describe()
+                       "Swap the cassette or change the preset's tape."), "tape_width"
+    return True, st.describe(), ""
 
 
 def check_reachable(target: str, timeout: float = 3.0) -> tuple[bool, str]:
