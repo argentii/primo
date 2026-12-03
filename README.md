@@ -56,7 +56,7 @@ Options for `python -m labelapp`:
 | Flag | What it does |
 |---|---|
 | `--port 8080` | Serve the page on a different port (default 8000). |
-| `--host 0.0.0.0` | Listen on every network interface, so other computers on your network can open the page at `http://<this-computer's-IP>:8000`. The default, `127.0.0.1`, only allows this computer. |
+| `--host 0.0.0.0` | Listen on every network interface, so other computers on your network can open the page. Primo has no login, so this mode requires an access code: a fresh random one is printed in the terminal at start-up, as part of the address to open (`http://<this-computer's-IP>:8000/?code=…`). The default, `127.0.0.1`, only allows this computer and needs no code. |
 | `--no-browser` | Don't open a browser tab on start (useful on a server or Raspberry Pi). |
 
 ## Connect the printer
@@ -188,6 +188,17 @@ For rotated cable wraps, the width of each letter runs across the tape, the coar
 - Use a narrow font (Liberation Sans Narrow) or a narrower **Character width**, so long labels fit at a bigger size.
 
 Text is drawn with FreeType's hinting directly onto the printer's dot grid, rather than drawn large and scaled down, which is why it stays sharp at 6 pt.
+
+## Security
+
+Primo has no login, so it's built to be reachable only from the computer it runs on:
+
+- It listens on `127.0.0.1` (this computer only) unless you start it with `--host`, and then it requires the access code printed at start-up.
+- It only answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`. Open it at `http://localhost:8000`; your computer's network name or IP won't work unless you used `--host`. This blocks *DNS rebinding*, a trick where a hostile website points its own domain at your computer to talk to Primo.
+- Actions such as printing or saving presets are refused unless they come from Primo's own page, so another website open in your browser can't trigger them. Other sites can't show Primo inside a frame either.
+- The server caps sizes and numbers it receives (2,000 cables per request, 200 pt text, 1 m labels, 50 presets), and exported CSV cells that would open as spreadsheet formulas are made plain text.
+
+The printer is the more exposed part: anyone on the same network can send it print jobs on port 9100, which has no login. Keep it on a network only you use, keep its firmware up to date, and set an admin password in its web page.
 
 ## Limitations
 

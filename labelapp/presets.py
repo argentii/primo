@@ -27,22 +27,28 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", "", s or "").upper()
 
 
+MAX_PRESETS = 50
+
+
 def validate(cfg: dict) -> dict:
     """Check a presets config and return a cleaned copy. Raises ValueError on problems."""
     if not isinstance(cfg, dict) or not isinstance(cfg.get("base"), dict):
         raise ValueError("presets config needs a 'base' settings object")
     base = Settings.from_dict(cfg["base"]).__dict__
     out, seen = [], {BASE_ID}
-    for p in cfg.get("presets", []):
-        pid = str(p.get("id", "")).strip()
-        name = str(p.get("name", "")).strip() or pid
+    presets = cfg.get("presets", [])
+    if len(presets) > MAX_PRESETS:
+        raise ValueError(f"At most {MAX_PRESETS} presets")
+    for p in presets:
+        pid = str(p.get("id", "")).strip()[:60]
+        name = (str(p.get("name", "")).strip() or pid)[:60]
         if not pid or pid in seen:
             raise ValueError(f"Preset ids must be unique and not '{BASE_ID}' (got '{pid}')")
         seen.add(pid)
         overrides = {k: v for k, v in (p.get("overrides") or {}).items()
                      if k in base and k not in JOB_LEVEL}
         Settings.from_dict({**base, **overrides})  # make sure the combination is valid
-        match = [m.strip() for m in (p.get("match") or []) if str(m).strip()]
+        match = [str(m).strip()[:40] for m in (p.get("match") or []) if str(m).strip()][:20]
         out.append({"id": pid, "name": name, "match": match, "overrides": overrides})
     return {"version": int(cfg.get("version", 1)), "base": base, "presets": out}
 

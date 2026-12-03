@@ -525,7 +525,10 @@ async function uploadPdf(file) {
 function exportCsv() {
   const cols = ["include", "label", "src", "dst", "kind", "length", "media", "preset", "copies", "warnings"];
   const esc = (v) => {
-    const s = Array.isArray(v) ? v.join("; ") : v == null ? "" : String(v);
+    let s = Array.isArray(v) ? v.join("; ") : v == null ? "" : String(v);
+    // A cell starting with = + - @ (or a tab/return) opens as a formula in Excel and Sheets:
+    // a leading apostrophe makes it plain text.
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const rows = state.cables.map((c) => ({ ...c, preset: presetName(effectivePreset(c)) }));

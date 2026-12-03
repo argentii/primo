@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from . import presets as P
 from .extract import DEFAULT_PALETTE, extract_cables
+from .security import Guard
 from .printer import check_reachable, print_labels
 from .render import (DPI, JOB_LEVEL, LABEL_TYPES, OVERFLOW, PRINT_TEXT, ROTATIONS, SIZE_MODES, TAPES, Settings, font_menu, list_fonts,
                      label_mm, max_fit_pt, preview_png, print_pins, quick_spec, render_label, specs_for)
@@ -21,7 +22,9 @@ from .render import (DPI, JOB_LEVEL, LABEL_TYPES, OVERFLOW, PRINT_TEXT, ROTATION
 STATIC = Path(__file__).resolve().parent.parent / "static"
 MAX_UPLOAD = 50 * 1024 * 1024
 
-app = FastAPI(title="Primo: P-touch cable labels")
+# No automatic API pages: nothing here is meant to be used by other programs, and /docs would
+# load scripts from a public CDN.
+app = FastAPI(title="Primo: P-touch cable labels", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -35,27 +38,30 @@ async def always_revalidate_page_files(request, call_next):
     return response
 
 
+MAX_CABLES = 2000  # far more than any one drawing; stops a single request from tying up the app
+
+
 class CableIn(BaseModel):
     label: str = Field(min_length=1, max_length=200)
-    src: str = ""
-    dst: str = ""
-    kind: str = ""
-    length: str = ""
-    media: str = ""
-    copies: int | None = None   # per-cable override
-    preset: str | None = None   # None/"" = pick automatically from the presets' match rules
+    src: str = Field("", max_length=200)
+    dst: str = Field("", max_length=200)
+    kind: str = Field("", max_length=100)
+    length: str = Field("", max_length=100)
+    media: str = Field("", max_length=100)
+    copies: int | None = Field(None, ge=0, le=50)   # per-cable override
+    preset: str | None = Field(None, max_length=100)  # None/"" = pick from the presets' match rules
 
 
 class LabelsRequest(BaseModel):
-    cables: list[CableIn]
+    cables: list[CableIn] = Field(max_length=MAX_CABLES)
     presets: dict | None = None  # unsaved edits from the page; falls back to presets.json
     # Every selected cable, for "same size for all" (a preview of one cable still needs the
     # size that fits all of them). Defaults to `cables`.
-    fit_cables: list[CableIn] | None = None
+    fit_cables: list[CableIn] | None = Field(None, max_length=MAX_CABLES)
 
 
 class PrintRequest(LabelsRequest):
-    target: str = ""
+    target: str = Field("", max_length=255)
     dry_run: bool = False
 
 
@@ -248,7 +254,7 @@ class QuickRequest(BaseModel):
     settings: dict = {}          # the label's own settings (preset + tweaks)
     copies: int = Field(1, ge=1, le=50)
     presets: dict | None = None  # for the job-level settings (margin, cut, resolution)
-    target: str = ""
+    target: str = Field("", max_length=255)
     dry_run: bool = False
 
 
@@ -288,10 +294,14 @@ def quick_print(req: QuickRequest):
 
 
 class CheckRequest(BaseModel):
-    target: str
+    target: str = Field(max_length=255)
 
 
 @app.post("/api/check")
 def check(req: CheckRequest):
     ok, msg = check_reachable(req.target)
     return {"ok": ok, "message": msg}
+
+
+# Outermost layer: host, origin and access-code checks plus security headers on every response.
+app.add_middleware(Guard)

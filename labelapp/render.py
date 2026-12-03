@@ -170,6 +170,14 @@ class Settings:
             raise ValueError(f"{LABEL_TYPES[s.label_type][0]} labels aren't supported yet")
         if s.font not in list_fonts():
             raise ValueError(f"Font '{s.font}' not found in {FONT_DIR}")
+        # Keep every number in a sensible range, whatever a request sends: the page's own inputs
+        # stay inside these, and anything bigger would only build enormous images.
+        s.font_size_pt = min(max(s.font_size_pt, 0.0), 200.0)
+        s.letter_spacing_pt = min(max(s.letter_spacing_pt, -5.0), 20.0)
+        s.line_spacing = min(max(s.line_spacing, 0.5), 4.0)
+        s.info_scale = min(max(s.info_scale, 0.2), 2.0)
+        s.padding_mm = min(max(s.padding_mm, 0.0), 100.0)
+        s.min_length_mm = min(max(s.min_length_mm, 0.0), 1000.0)
         s.margin_mm = min(max(s.margin_mm, 2.0), 127.0)
         s.copies = max(1, min(s.copies, 20))
         s.repeat = max(1, min(s.repeat, 10))

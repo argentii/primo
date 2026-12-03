@@ -362,7 +362,7 @@ def test_same_size_for_all():
     cfg = json.loads((ROOT / "presets.default.json").read_text())
     cfg["base"]["size_mode"] = "fit_all"
     cables = [{"label": l} for l in labels]
-    r = TestClient(app).post("/api/preview", json={"cables": cables[:1], "presets": cfg, "fit_cables": cables})
+    r = TestClient(app, base_url="http://localhost").post("/api/preview", json={"cables": cables[:1], "presets": cfg, "fit_cables": cables})
     body = r.json()
     assert r.status_code == 200, body
     note = " ".join(body["labels"][0]["notes"]) if "labels" in body else json.dumps(body)
