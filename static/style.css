@@ -102,6 +102,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); width: 1
 .radio-row .mini-title { margin-right: 0.35rem; }
 .radio-row label { margin-right: 0.6rem; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cut-choice { margin: 0.2rem 0 0.6rem; }
+.cut-choice legend { padding: 0; margin-bottom: 0.35rem; }
+.cut-choice .check { margin: 0 0 0.35rem; }
+.cut-choice .hint { margin-top: 0; }
 .confirm-at { border-top: 1px dashed var(--line); padding-top: 0.75rem; margin-top: 0.4rem; }
 .confirm-at legend { padding: 0; margin-bottom: 0.45rem; }
 
@@ -274,6 +278,12 @@ tr.group th span { font-weight: 500; color: #c9c9c2; text-transform: none; lette
 .preview-strip.job .preview-item img { max-width: none; height: 4.5rem; width: auto; }
 .preview-strip.job figcaption { max-width: 12rem; padding-right: 0.5rem; }
 .preview-strip.job .copies { font-weight: 700; }
+/* where the tape will be fully cut: a gap and a dashed cut line between the strips */
+.preview-strip.job .preview-item.cut-after { margin-right: 0.9rem; position: relative; }
+.preview-strip.job .preview-item.cut-after::after {
+  content: ""; position: absolute; top: 0; right: -0.5rem; height: 4.5rem; border-right: 2px dashed var(--lcd-ink);
+}
+.preview-strip.job .preview-item:last-child::after { display: none; }
 .preview-strip.actual { overflow-x: auto; }
 .preview-strip.actual .preview-item img { max-width: none; }
 .preview-dock-slot:empty { display: none; }

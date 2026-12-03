@@ -31,6 +31,7 @@ const state = {
   undo: [],
   plan: null,          // plan for everything selected
   scopePlan: null,     // plan for what the Print button will print
+  scopeCables: 0,      // cables the Print button will print (for "cut into N strips")
   nextId: 1,
   quick: { text: "", preset: BASE, settings: {}, copies: 1 },
   quickInfo: null,
@@ -750,6 +751,8 @@ async function refresh() {
     strip.className = `preview-strip ${view}`;
     $("#preview-card").classList.toggle("job-view", view === "job");
     strip.replaceChildren(...prev.labels.map((l) => previewFigure(l, view)));
+    if (view === "job") markCuts(strip, prev.labels);
+    state.scopeCables = scoped.length;
     state.plan = plan;
     state.scopePlan = scope === "all" ? plan : (scopePlan || empty);
     renderPlan();
@@ -763,6 +766,20 @@ async function refresh() {
   } finally {
     if (seq === refreshSeq) strip.removeAttribute("aria-busy");
   }
+}
+
+// Whole-job view: show where the tape gets fully cut (the job's end is always cut).
+function markCuts(strip, labels) {
+  const cut = state.presets.base.cut;
+  [...strip.children].forEach((fig, i) => {
+    const next = labels[i + 1];
+    fig.classList.toggle("cut-after", !!next && (cut === "full" || (cut === "cable" && next.cable !== labels[i].cable)));
+  });
+}
+
+/** "· cut into 12 strips" when the job is cut after each cable, else "". */
+function stripsNote() {
+  return state.presets.base.cut === "cable" && state.scopeCables > 1 ? `cut into ${state.scopeCables} strips` : "";
 }
 
 const noteKind = (n) => (/^Shrunk/.test(n) ? "Shrunk" : /^Wrapped/.test(n) ? "Wrapped" : "Note");
@@ -823,6 +840,7 @@ function renderPlan() {
     const tapes = [...new Set((sp.groups || []).map((g) => g.tape_name))].join(" + ");
     const cut = (sp.groups || []).reduce((k, g) => k + g.warnings, 0);
     summary.replaceChildren(`${plural(n, "label")} · ${tapes} · ${(sp.tape_mm / 1000).toFixed(2)} m`);
+    if (stripsNote()) summary.append(` · ${stripsNote()}`);
     if (cut) summary.append(" · ", el("span", { className: "problem", textContent: `${cut} cut off` }));
     if (sp.mixed_tapes) summary.append(" · ", el("span", { className: "problem", textContent: "mixed tapes: print one preset at a time" }));
   }
@@ -944,7 +962,8 @@ async function doPrint(dryRun) {
     const m = sp.tape_mm / 1000;
     if (sp.labels > lim.labels || m > lim.metres) {
       const tapes = [...new Set(sp.groups.map((g) => g.tape_name))].join(" + ");
-      const yes = await ask({ title: `Print ${plural(sp.labels, "label")}?`, body: `About ${m.toFixed(2)} m of ${tapes}, to ${target}.`, ok: `Print ${sp.labels}` });
+      const strips = stripsNote() ? `, ${stripsNote()}` : "";
+      const yes = await ask({ title: `Print ${plural(sp.labels, "label")}?`, body: `About ${m.toFixed(2)} m of ${tapes}${strips}, to ${target}.`, ok: `Print ${sp.labels}` });
       if (!yes) return;
     }
   }

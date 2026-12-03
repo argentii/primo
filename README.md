@@ -176,7 +176,13 @@ The settings are in four tabs: **Layout**, **Text**, **Spacing** and **Job** (Jo
 
 **Spacing**: blank tape at each end, a fixed label length (0 fits the label to its text), the repeat settings above, and alignment.
 
-**Job**: copies of each label, and on Default only: feed margin, a half-cut between labels or a full cut after each, high resolution, and the tape and ink colors used in the preview (they don't change what prints). **Ask before printing more than** sets when a big job asks first.
+**Job**: copies of each label, and on Default only: feed margin, cutting, high resolution, and the tape and ink colors used in the preview (they don't change what prints). **Ask before printing more than** sets when a big job asks first.
+
+**Cut** (every job ends with a full cut):
+
+- **Half-cut between labels, one strip**: the whole job comes out as one strip, scored between labels so they peel apart.
+- **Cut after each cable's labels**: a cable's labels (its copies, and both ends if both print) are half-cut apart, then the tape is cut. A big batch comes out as one strip per cable, so nothing gets mixed up. The print bar says how many strips, and **Whole job** in the preview marks each cut with a dashed line.
+- **Cut every label**: every label is cut off on its own.
 
 ## Fonts
 

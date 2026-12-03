@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import itertools
 from collections import OrderedDict
 from pathlib import Path
 
@@ -240,9 +241,11 @@ def do_print(req: PrintRequest):
         raise HTTPException(400, "Enter the printer's IP address (or 'usb')")
     job_settings = Settings.from_dict({**cfg["base"], "tape": tapes.pop()})
     imgs = [img for *_, img in rendered]
+    # each cable's labels (its copies, and both ends if both print) come out together
+    groups = [len(list(g)) for _, g in itertools.groupby(rendered, key=lambda r: id(r[0]))]
     note = _preflight(req, job_settings.tape)
     try:
-        job = print_labels(imgs, job_settings, req.target, dry_run=req.dry_run)
+        job = print_labels(imgs, job_settings, req.target, dry_run=req.dry_run, groups=groups)
     except Exception as e:
         raise HTTPException(502, f"Printing failed: {e}") from e
     if req.dry_run:

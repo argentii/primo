@@ -181,8 +181,13 @@ def check_reachable(target: str, timeout: float = 3.0) -> tuple[bool, str]:
         return False, f"Couldn't reach {host}:{port or 9100}: {e}"
 
 
-def print_labels(images: list[Image.Image], s: Settings, target: str = "", dry_run: bool = False) -> bytes:
+def print_labels(images: list[Image.Image], s: Settings, target: str = "", dry_run: bool = False,
+                 groups: list[int] | None = None) -> bytes:
     """Print images as one job. Returns the bytes sent (or that would be sent).
+
+    groups: how many images in a row belong together (one cable's labels). With cut "cable",
+    labels in a group are half-cut apart and the tape is fully cut after each group. Without
+    groups, the whole job is one group.
 
     Uses the ptouch library's commands and raster encoder, but builds each page itself so that
     high-resolution labels are sent as real 360 dpi lines. (The library's own high-res mode
@@ -195,13 +200,21 @@ def print_labels(images: list[Image.Image], s: Settings, target: str = "", dry_r
     capture = CaptureConnection()
     printer = PTE550W(capture, high_resolution=False)  # writes invalidate + initialize
     cfg = printer.get_tape_config(tape_cls())
+    # labels followed by a full cut (the job's last label is always cut, by the final feed)
+    ends, n = set(), 0
+    for size in groups or [len(images)]:
+        n += size
+        ends.add(n - 1)
     for i, img in enumerate(images):
         last = i == len(images) - 1
         along = img.info.get("dpi_along", 180)
         label = ptouch.Label(img.convert("RGB"), tape_cls)
         raster = printer._generate_raster(printer._prepare_image(label.image, cfg), cfg)
         lines = img.width  # raster lines, already at the along-tape resolution
-        auto_cut, half_cut = (True, False) if s.cut == "full" else (False, True)
+        # Cut settings are sent with every label, so each label can end in its own kind of cut,
+        # the same way the ptouch library prints a run of labels.
+        full = s.cut == "full" or (s.cut == "cable" and i in ends)
+        auto_cut, half_cut = (True, False) if full else (False, True)
 
         page = printer._cmd_raster_mode() + printer._additional_control_commands()
         page += printer._cmd_print_information(lines, printer._get_media_type(label.tape), label.tape.width_mm)

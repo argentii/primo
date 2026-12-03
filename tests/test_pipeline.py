@@ -379,3 +379,35 @@ def test_character_width():
     assert narrow > full * 1.3
     img = render_label(spec, Settings.from_dict({**base, "width_pct": 67, "size_mode": "fixed", "font_size_pt": narrow}))
     assert not img.info["warnings"]
+
+
+def _cuts(job: bytes) -> list[str]:
+    """What follows each label in a job: "full" (auto cut) or "half" (half cut)."""
+    return ["full" if p["info"]["M"] & 0x40 else "half" if p["info"]["K"] & 0x04 else "none" for p in decode_job(job)]
+
+
+def test_cut_after_each_cable():
+    """With cut "cable", a cable's copies are half-cut apart and the tape is cut after its last one."""
+    from fastapi.testclient import TestClient
+    from labelapp.app import app
+
+    cables = [{"label": f"SW1.OUT{n}-TV{n}.IN", "src": f"SW1.OUT{n}", "dst": f"TV{n}.IN", "copies": k}
+              for n, k in ((1, 4), (2, 1), (3, 2))]
+    client = TestClient(app, base_url="http://localhost")
+
+    def cuts(cut):
+        presets = {"base": {"cut": cut, "print_text": "label"}, "presets": []}
+        r = client.post("/api/print", json={"cables": cables, "presets": presets, "dry_run": True})
+        assert r.status_code == 200, r.text
+        return _cuts(r.content)
+
+    # 4 + 1 + 2 labels; the job's very last label is also cut by the final feed
+    assert cuts("cable") == ["half", "half", "half", "full", "full", "half", "full"]
+    assert cuts("half") == ["half"] * 7
+    assert cuts("full") == ["full"] * 7
+
+
+def test_unknown_cut_is_refused():
+    import pytest
+    with pytest.raises(ValueError):
+        Settings.from_dict({"cut": "sideways"})

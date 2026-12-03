@@ -278,11 +278,13 @@
                     <input type="number" id="margin_mm" name="margin_mm" min="2" max="127" step="0.5" inputmode="decimal">
                   </div>
                 </div>
-                <div class="radio-row job-level" role="radiogroup" aria-label="Cutting">
-                  <span class="mini-title">Cut</span>
-                  <input type="radio" id="cut-half" name="cut" value="half"><label for="cut-half">Half-cut between</label>
-                  <input type="radio" id="cut-full" name="cut" value="full"><label for="cut-full">Cut each</label>
-                </div>
+                <fieldset class="cut-choice job-level" aria-describedby="cut-help">
+                  <legend class="mini-title">Cut</legend>
+                  <div class="check"><input type="radio" id="cut-half" name="cut" value="half"><label for="cut-half">Half-cut between labels, one strip</label></div>
+                  <div class="check"><input type="radio" id="cut-cable" name="cut" value="cable"><label for="cut-cable">Cut after each cable's labels</label></div>
+                  <div class="check"><input type="radio" id="cut-full" name="cut" value="full"><label for="cut-full">Cut every label</label></div>
+                  <p id="cut-help" class="hint">"After each cable" half-cuts between a cable's copies, then cuts it off, so a big batch comes out one strip per cable.</p>
+                </fieldset>
                 <div class="check job-level"><input type="checkbox" id="high_res" name="high_res"><label for="high_res">High resolution: crisper small text, slower</label></div>
                 <div class="grid2 job-level">
                   <div class="field"><label for="tape_color">Preview tape</label><input type="color" id="tape_color" name="tape_color"></div>

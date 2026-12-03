@@ -95,6 +95,13 @@ PRINT_TEXT = {
 # Settings that describe the whole print job (or only the on-screen preview), so presets can't change them.
 JOB_LEVEL = {"margin_mm", "cut", "high_res", "tape_color", "ink_color"}
 
+# How the tape is cut. Every job ends with a full cut.
+CUTS = {
+    "half": "Half-cut between labels",                      # one strip for the whole job
+    "cable": "Half-cut between a cable's labels, cut after each cable",  # one strip per cable
+    "full": "Cut each label",
+}
+
 
 def print_pins(tape_key: str) -> int:
     return PTE550W.PIN_CONFIGS[TAPES[tape_key][1]].print_pins
@@ -144,7 +151,7 @@ class Settings:
     invert: bool = False          # white text on a black block
     copies: int = 2               # copies of each label (single/stacked: one per cable end)
     margin_mm: float = 2.0        # printer feed margin before/after each label (2-127)
-    cut: str = "half"             # half: half-cut between, full cut at end | full: cut each
+    cut: str = "half"             # see CUTS
     high_res: bool = True         # 360 dpi along the tape: much crisper small text, prints slower
     # preview only
     tape_color: str = "#ffffff"
@@ -190,6 +197,8 @@ class Settings:
             raise ValueError(f"Unknown overflow choice '{s.overflow}'")
         if s.rotate not in ROTATIONS:
             raise ValueError(f"Unknown rotation '{s.rotate}'")
+        if s.cut not in CUTS:
+            raise ValueError(f"Unknown cut choice '{s.cut}'")
         if s.align not in ("left", "center", "right"):
             raise ValueError(f"Unknown alignment '{s.align}'")
         if s.print_text not in PRINT_TEXT:
