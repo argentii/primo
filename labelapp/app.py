@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import itertools
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from pathlib import Path
 
 import freetype
@@ -176,14 +176,17 @@ async def extract(file: UploadFile = File(...)):
 @app.post("/api/preview")
 def preview(req: LabelsRequest):
     cfg, rendered = _render_all(req)
+    key = lambda pid, spec: (spec.cable, spec.end, tuple(spec.lines), spec.info, pid)  # noqa: E731
+    # one preview per distinct label, not per copy; "count" says how many of it will print
+    counts = Counter(key(pid, spec) for _, pid, _, spec, _ in rendered)
     seen, out = set(), []
-    for c, pid, s, spec, img in rendered:  # one preview per distinct label, not per copy
-        key = (spec.cable, spec.end, tuple(spec.lines), spec.info, pid)
-        if key in seen:
+    for c, pid, s, spec, img in rendered:
+        k = key(pid, spec)
+        if k in seen:
             continue
-        seen.add(key)
+        seen.add(k)
         out.append({
-            "cable": spec.cable, "end": spec.end,
+            "cable": spec.cable, "end": spec.end, "count": counts[k],
             "preset": pid, "preset_name": P.preset_name(pid, cfg),
             "tape": TAPES[s.tape][0],
             "length_mm": round(_label_mm(img, cfg["base"]["margin_mm"]), 1),

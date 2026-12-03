@@ -267,25 +267,28 @@ tr.group th span { font-weight: 500; color: #c9c9c2; text-transform: none; lette
 .preview-strip { display: flex; flex-direction: column; gap: 0.75rem; transition: opacity 150ms; min-height: 3rem; }
 .preview-strip.updating { opacity: 0.45; }
 .preview-item { margin: 0; min-width: 0; }
-.preview-item img { display: block; max-width: 100%; height: auto; image-rendering: pixelated; background: #fff; box-shadow: 0 1px 0 rgb(0 0 0 / 0.25); }
-.preview-item figcaption { font: 400 0.72rem/1.35 var(--dot); margin-top: 0.3rem; overflow-wrap: anywhere; }
-.preview-note { margin: 0.3rem 0 0; font-size: 0.74rem; line-height: 1.35; }
-.marker { display: inline-block; font: 700 0.6rem/1 var(--mono); letter-spacing: 0.08em; padding: 0.16rem 0.28rem; margin-right: 0.35rem; border: 1px solid var(--lcd-ink); vertical-align: 0.06rem; }
-.marker-warn { background: var(--lcd-ink); color: var(--lcd); }
+/* app.js (layoutPreview) sizes .turn to the label's turned shape and turns the image inside it */
+.preview-item .turn { display: block; position: relative; flex: none; }
+.preview-item img {
+  display: block; position: absolute; left: 50%; top: 50%; translate: -50% -50%; max-width: none;
+  image-rendering: pixelated; background: #fff; box-shadow: 0 1px 0 rgb(0 0 0 / 0.25);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview-strip.turning .turn { transition: width 0.3s ease, height 0.3s ease; }
+  .preview-strip.turning img { transition: rotate 0.3s ease, width 0.3s ease, height 0.3s ease; }
+}
+.preview-item .count { margin: 0.25rem 0 0; font: 400 0.85rem/1.5 var(--dot); letter-spacing: 0.05em; }
 /* whole job: labels butted end to end like the tape that comes out, scrolling sideways */
 .preview-strip.job { flex-direction: row; gap: 0; overflow-x: auto; padding-bottom: 0.4rem; align-items: flex-start; }
 .preview-strip.job .preview-item { flex: none; }
-.preview-strip.job .preview-item img { max-width: none; height: 4.5rem; width: auto; }
-.preview-strip.job figcaption { max-width: 12rem; padding-right: 0.5rem; }
-.preview-strip.job .copies { font-weight: 700; }
+.preview-strip.job .preview-item { padding-right: 0.35rem; }
 /* where the tape will be fully cut: a gap and a dashed cut line between the strips */
 .preview-strip.job .preview-item.cut-after { margin-right: 0.9rem; position: relative; }
 .preview-strip.job .preview-item.cut-after::after {
-  content: ""; position: absolute; top: 0; right: -0.5rem; height: 4.5rem; border-right: 2px dashed var(--lcd-ink);
+  content: ""; position: absolute; top: 0; bottom: 0; right: -0.5rem; border-right: 2px dashed var(--lcd-ink);
 }
 .preview-strip.job .preview-item:last-child::after { display: none; }
 .preview-strip.actual { overflow-x: auto; }
-.preview-strip.actual .preview-item img { max-width: none; }
 .preview-dock-slot:empty { display: none; }
 .preview-dock-slot { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .preview-dock-slot .preview { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
@@ -306,7 +309,6 @@ tr.group th span { font-weight: 500; color: #c9c9c2; text-transform: none; lette
   }
   /* the label's area: whatever the caption and notes leave; the image is sized to fit inside it */
   .preview-strip.fit .zoomable { width: 100%; height: 100%; min-height: 0; max-width: none; display: flex; align-items: center; justify-content: flex-end; }
-  .preview-strip.fit .preview-item img { max-width: none; flex: none; }
 }
 .quick-text { padding: 0.8rem; }
 .quick-text h2 { margin-bottom: 0.7rem; }
@@ -452,7 +454,7 @@ dialog p { margin: 0 0 0.9rem; white-space: pre-line; }
 
 /* ---------- the zoomed label ---------- */
 .preview-item .zoomable {
-  appearance: none; display: block; border: 0; padding: 0; margin: 0; background: none; cursor: zoom-in; max-width: 100%;
+  appearance: none; display: block; width: fit-content; border: 0; padding: 0; margin: 0; background: none; cursor: zoom-in; max-width: 100%;
 }
 .preview-item .zoomable:focus-visible { outline: 3px solid var(--lcd-ink); outline-offset: 3px; }
 .preview-strip.job .preview-item .zoomable, .preview-strip.actual .preview-item .zoomable { max-width: none; }
@@ -491,7 +493,6 @@ dialog p { margin: 0 0 0.9rem; white-space: pre-line; }
   .workspace { grid-template-rows: auto; }
   .table-wrap { max-height: 70vh; }
   .preview-dock-slot { max-height: none; }
-  #quick-mode .preview.big .preview-item img, .preview-dock-slot .preview-strip.label .preview-item img { max-height: 16rem; width: auto; }
   .printbar { position: sticky; bottom: 0; z-index: 5; }
   .printer { margin-left: 0; flex-wrap: wrap; }
   .preset-bar { position: static; }

@@ -32,6 +32,7 @@ const state = {
   plan: null,          // plan for everything selected
   scopePlan: null,     // plan for what the Print button will print
   scopeCables: 0,      // cables the Print button will print (for "cut into N strips")
+  previewTurns: 0,     // quarter turns of the preview (Rotate 90°), counting up
   nextId: 1,
   quick: { text: "", preset: BASE, settings: {}, copies: 1 },
   quickInfo: null,
@@ -751,7 +752,7 @@ async function refresh() {
     strip.className = `preview-strip ${view}`;
     strip.classList.toggle("fit", isFitting(view));
     $("#preview-card").classList.toggle("job-view", view === "job");
-    strip.replaceChildren(...prev.labels.map((l) => previewFigure(l, view)));
+    strip.replaceChildren(...prev.labels.map((l) => previewFigure(l)));
     if (view === "job") markCuts(strip, prev.labels);
     state.scopeCables = scoped.length;
     state.plan = plan;
@@ -783,43 +784,25 @@ function stripsNote() {
   return state.presets.base.cut === "cable" && state.scopeCables > 1 ? `cut into ${state.scopeCables} strips` : "";
 }
 
-const noteKind = (n) => (/^Shrunk/.test(n) ? "Shrunk" : /^Wrapped/.test(n) ? "Wrapped" : "Note");
-
-function previewFigure(l, view = "label") {
+function previewFigure(l) {
   const fig = el("figure", { className: "preview-item" });
   const img = new Image();
   img.src = `data:image/png;base64,${l.png}`;
   const end = l.end ? ` (${l.end === "src" ? "from" : "to"} end)` : "";
-  img.alt = `Label preview for ${l.cable || "the quick label"}${end}`;
-  img.decoding = "async";
-  if (view === "actual") {
-    img.addEventListener("load", () => { img.style.width = `${img.naturalWidth * CSS_PX_PER_PREVIEW_PX}px`; img.style.height = "auto"; }, { once: true });
-  }
-  const zoom = el("button", { type: "button", className: "zoomable" }, img);
   const what = l.cable || "the quick label";
+  const count = l.count ?? 1;
+  img.alt = `Label preview for ${what}${end}`;
+  img.decoding = "async";
+  // the image sits in a box that takes the label's turned shape; layoutPreview sizes both
+  const zoom = el("button", { type: "button", className: "zoomable" }, el("span", { className: "turn" }, img));
   zoom.setAttribute("aria-label", `See ${what}${end} up close`);
   zoom.dataset.title = l.cable || $("#q-text").value.replace(/\n/g, " / ");
-  zoom.dataset.info = [l.end ? (l.end === "src" ? "From end" : "To end") : "", l.preset_name, l.tape, l.length_mm ? `${l.length_mm} mm` : ""]
-    .filter(Boolean).join(" · ");
-  fig.append(zoom);
-  if (l.cable !== undefined) {
-    const parts = view === "job"
-      ? [l.cable + (l.end ? ` · ${l.end === "src" ? "from" : "to"}` : "")]
-      : [l.cable + (l.end ? ` · ${l.end === "src" ? "from end" : "to end"}` : ""), l.preset_name, l.tape, `${l.length_mm} mm`];
-    const cap = el("figcaption", { textContent: parts.join(" · ") });
-    if (view === "job") {
-      const c = state.cables.find((x) => x.label === l.cable && x.include);
-      const n = c ? effectiveCopies(c) : 1;
-      if (n > 1) cap.append(" ", el("span", { className: "copies", textContent: `×${n}` }));
-    }
-    fig.append(cap);
-  }
-  if (view !== "job") {
-    for (const n of l.notes || []) fig.append(el("p", { className: "preview-note" }, el("span", { className: "marker", textContent: noteKind(n) }), n));
-    for (const w of l.warnings || []) fig.append(el("p", { className: "preview-note" }, el("span", { className: "marker marker-warn", textContent: "Cut off" }), w));
-  } else if ((l.warnings || []).length) {
-    fig.append(el("p", { className: "preview-note" }, el("span", { className: "marker marker-warn", textContent: "Cut off" })));
-  }
+  // the label's details and notes live in the close-up; under the preview there's only the count
+  zoom.dataset.info = [l.end ? (l.end === "src" ? "From end" : "To end") : "", l.preset_name, l.tape, l.length_mm ? `${l.length_mm} mm` : "",
+    plural(count, "label"), ...(l.notes || []), ...(l.warnings || []).map((w) => `Cut off: ${w}`)].filter(Boolean).join(" · ");
+  const n = el("p", { className: "count", textContent: `×${count}` });
+  n.setAttribute("aria-label", `prints ${plural(count, "time")}`);
+  fig.append(zoom, n);
   return fig;
 }
 
@@ -1049,7 +1032,7 @@ async function refreshQuick() {
   try {
     const r = await api("/api/quick/preview", { text, settings: quickSettings(), presets: state.presets });
     if (seq !== quickSeq) return;
-    box.replaceChildren(previewFigure({ ...r, cable: undefined }, "label"));
+    box.replaceChildren(previewFigure({ ...r, cable: undefined, count: state.quick.copies }));
     $("img", box).alt = `Preview of the quick label: ${text.replace(/\n/g, " / ")}`;
     $("#q-caption").textContent = `${r.tape} · ${r.length_mm} mm per label`;
     state.quickInfo = { ...r, copies };
@@ -1113,19 +1096,51 @@ const wideLayout = matchMedia("(min-width: 961px)");
 const isDocked = () => !!$("#preview-card").closest("#preview-dock-slot");
 const isFitting = (view = state.view) => view === "label" && isDocked();
 
-function fitBigPreview(strip) {
-  const fit = strip.classList.contains("fit") && wideLayout.matches;
+// Size every preview image for its view, turned by Rotate 90°: the .turn box takes the turned
+// shape so the layout around it is right, and the image is turned inside it.
+//   fit: as big as fits the label's area (docked on the left, and Quick label), up to 4×
+//   job: the tape's width shown 4.5rem tall, like the strip that comes out
+//   actual: about 1:1 on screen
+//   label: the preview's own size, narrowed to fit the column and at most 22rem tall
+function layoutPreview(strip) {
+  const mode = strip.classList.contains("fit") && wideLayout.matches ? "fit"
+    : strip.classList.contains("job") ? "job" : strip.classList.contains("actual") ? "actual" : "label";
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const turns = state.previewTurns;
+  const sideways = turns % 2 === 1;
   for (const b of $$(".zoomable", strip)) {
     const img = $("img", b);
-    if (!fit) { img.style.width = img.style.height = ""; continue; }
+    const box = $(".turn", b);
     const w = img.naturalWidth;
     const h = img.naturalHeight;
-    const { clientWidth: W, clientHeight: H } = b;
-    if (!w || !h || !W || !H) continue;
-    const k = Math.min(W / w, H / h, 4); // up to 4× the preview's own size
+    if (!w || !h) continue;
+    const [bw, bh] = sideways ? [h, w] : [w, h];
+    let k;
+    if (mode === "fit") {
+      const { clientWidth: W, clientHeight: H } = b;
+      if (!W || !H) continue;
+      k = Math.min(W / bw, H / bh, 4);
+    } else if (mode === "job") k = (4.5 * rem) / h;
+    else if (mode === "actual") k = CSS_PX_PER_PREVIEW_PX;
+    else k = Math.min(1, (b.parentElement.clientWidth || bw) / bw, (22 * rem) / bh);
+    box.style.width = `${bw * k}px`;
+    box.style.height = `${bh * k}px`;
     img.style.width = `${w * k}px`;
     img.style.height = `${h * k}px`;
+    img.style.rotate = `${turns * 90}deg`;
   }
+}
+const fitBigPreview = layoutPreview;
+
+function turnPreview() {
+  state.previewTurns += 1; // keeps counting up so each turn goes clockwise
+  store.set("previewTurns", state.previewTurns % 4);
+  for (const strip of [$("#preview-strip"), $("#q-preview")]) {
+    strip.classList.add("turning");
+    layoutPreview(strip);
+    setTimeout(() => strip.classList.remove("turning"), 350);
+  }
+  announce(`Preview turned to ${(state.previewTurns % 4) * 90} degrees`);
 }
 
 function wireFit() {
@@ -1137,6 +1152,7 @@ function wireFit() {
     s.addEventListener("load", () => fitBigPreview(s), true);
   }
   wideLayout.addEventListener("change", () => strips.forEach(fitBigPreview));
+  for (const b of $$(".preview-turn")) b.addEventListener("click", turnPreview);
 }
 
 // ---------- the zoomed label ----------
@@ -1190,7 +1206,7 @@ async function openZoom(button) {
   const src = $("img", button);
   const img = $("#zoom-img");
   zoom.source = button;
-  zoom.turns = 0;
+  zoom.turns = state.previewTurns; // open the way the preview is turned
   img.src = src.src;
   img.alt = src.alt;
   $("#zoom-title").textContent = button.dataset.title || "Label";
@@ -1383,6 +1399,7 @@ async function init() {
   $("#q-copies").value = state.quick.copies || 1;
 
   restoreJob();
+  state.previewTurns = Number(store.get("previewTurns", 0)) % 4 || 0;
   const tab = document.getElementById(store.get("tab", "tab-layout"));
   selectTab(tab?.getAttribute("role") === "tab" ? tab : $("#tab-layout"));
   selectEditing(BASE);

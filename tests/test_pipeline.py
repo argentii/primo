@@ -411,3 +411,16 @@ def test_unknown_cut_is_refused():
     import pytest
     with pytest.raises(ValueError):
         Settings.from_dict({"cut": "sideways"})
+
+
+def test_preview_says_how_many_of_each_label_print():
+    """The preview shows each distinct label once, with how many of it the job prints."""
+    from fastapi.testclient import TestClient
+    from labelapp.app import app
+
+    cables = [{"label": "SW1.OUT1-TV1.IN", "src": "SW1.OUT1", "dst": "TV1.IN", "copies": 6},
+              {"label": "SW1.OUT2-TV2.IN", "src": "SW1.OUT2", "dst": "TV2.IN"}]
+    presets = {"base": {"copies": 2, "print_text": "label"}, "presets": []}
+    r = TestClient(app, base_url="http://localhost").post("/api/preview", json={"cables": cables, "presets": presets})
+    assert r.status_code == 200, r.text
+    assert [(l["cable"], l["count"]) for l in r.json()["labels"]] == [("SW1.OUT1-TV1.IN", 6), ("SW1.OUT2-TV2.IN", 2)]
