@@ -19,7 +19,7 @@ It runs the same way on macOS, Windows and Linux: a small Python server plus a w
 
 ## Install
 
-On Windows, or if you'd rather not install Python, skip to [Run with Docker](#run-with-docker) after getting the code.
+On Windows, `install.ps1` does the Python setup below for you: see [On Windows](#on-windows). If you'd rather not install Python at all, skip to [Run with Docker](#run-with-docker) after getting the code.
 
 You need **Python 3.11 or newer**. On macOS and Linux the command is `python3` (plain `python` usually doesn't exist until you activate the environment below). Check your version with `python3 --version`. On macOS, if it's older than 3.11, install a newer one with `brew install python@3.12` or from python.org.
 
@@ -43,6 +43,27 @@ pip install -r requirements.txt
 - `python3 -m venv .venv`: `-m venv` runs Python's built-in environment tool, which creates an isolated environment in a folder named `.venv`, so these packages don't touch the rest of your system.
 - `source .venv/bin/activate` (on Windows, `.venv\Scripts\activate`) switches this terminal to that environment. Do this again each time you open a new terminal.
 - `pip install -r requirements.txt`: `-r` tells pip to install every package listed in that file. The file pins the exact version of every package, with checksums, so pip installs exactly those files and stops if anything doesn't match.
+
+### On Windows
+
+Install Python 3.11 or newer from python.org (tick **Add python.exe to PATH**), or run `winget install Python.Python.3.12` (`winget` is Windows' built-in package manager; `install` downloads and installs the package with that ID). Get the code as above, open PowerShell in the `primo` folder, and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+- `-ExecutionPolicy Bypass` lets this one script run even though Windows blocks unsigned scripts by default. It only applies to this run and changes no settings.
+- `-File .\install.ps1` names the script to run.
+
+The script finds Python 3.11+, creates `.venv`, installs `requirements.txt` (checking every checksum) and checks that Primo loads. It's safe to run again; add `-Recreate` to delete `.venv` and start fresh. Then start Primo with:
+
+```powershell
+.\.venv\Scripts\python.exe -m labelapp
+```
+
+This uses the environment's own Python directly, so you don't need to activate it first.
+
+Wi-Fi printing works straight away. USB also needs `libusb-1.0.dll`, which pip doesn't install; the script tells you if it's missing. Copy the 64-bit DLL from the Windows download on libusb.info into `C:\Windows\System32`, and switch the printer to the WinUSB driver with Zadig (see [Connect the printer](#connect-the-printer)).
 
 ## Run
 
@@ -164,7 +185,7 @@ Before every print, Primo asks for the status again and stops with the printer's
 **USB:** type `usb` as the printer address. This needs libusb:
 
 - macOS: `brew install libusb`
-- Windows: the printer usually needs the WinUSB driver, installed with Zadig.
+- Windows: the printer usually needs the WinUSB driver, installed with Zadig, plus `libusb-1.0.dll` in `C:\Windows\System32` (see [On Windows](#on-windows)).
 - Linux: add a udev rule for vendor `04f9`, product `2060` so your user can open the device.
 
 ## Using the app
